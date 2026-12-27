@@ -1,4 +1,9 @@
 # Keyless, repository-scoped identity federation.
+locals {
+  # GitHub immutable OIDC subjects include the owner and repository IDs.
+  github_oidc_subject = "repo:${split("/", var.github_repo)[0]}@${var.github_owner_id}/${split("/", var.github_repo)[1]}@${var.github_repo_id}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "cgep-lab54-github"
   display_name              = "CGE-P Lab 5.4 GitHub Actions"
@@ -22,7 +27,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "assertion.repository_id == \"${var.github_repo_id}\"",
     "assertion.repository_owner_id == \"${var.github_owner_id}\"",
     "assertion.workflow_ref.startsWith(\"${var.github_repo}/.github/workflows/gcp-wif-demo.yml@\")",
-    "((assertion.event_name == \"pull_request\" && assertion.sub == \"repo:${var.github_repo}:pull_request\") || (assertion.event_name == \"workflow_dispatch\" && assertion.ref == \"refs/heads/main\" && assertion.sub == \"repo:${var.github_repo}:ref:refs/heads/main\"))"
+    "((assertion.event_name == \"pull_request\" && assertion.sub == \"${local.github_oidc_subject}:pull_request\") || (assertion.event_name == \"workflow_dispatch\" && assertion.ref == \"refs/heads/main\" && assertion.sub == \"${local.github_oidc_subject}:ref:refs/heads/main\"))"
   ])
 
   oidc {
