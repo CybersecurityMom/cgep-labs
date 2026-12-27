@@ -16,7 +16,8 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 | 2.3 | First compliant resource — AWS S3 | Executed, verified, cleaned up | [Lab documentation](terraform/primitives/compliant-s3/README.md) · [Evidence](evidence/lab-2-3/) |
 | 2.4 | Reusable compliance module — Google Cloud Storage and KMS | Development deployed and cleaned up; production plan and negative test completed | [Lab documentation](terraform/modules/compliant-gcs-bucket/README.md) · [Evidence](evidence/lab-2-4/) |
 | 2.5 | Infrastructure-as-code as compliance evidence — AWS S3 Object Lock | Executed, integrity verified, deletion protection tested, cleaned up | [Lab documentation](terraform/primitives/evidence-vault/README.md) · [Evidence](evidence/lab-2-5/) |
-| 3.3 | Writing compliance policies in Rego | Next | Not started |
+| 3.3 | Writing compliance policies in Rego — GCP Terraform plans | Complete: 8/8 unit tests, four violations detected, zero after remediation; plan only | [Policy documentation](policies/README.md) · [Evidence](evidence/lab-3-3/) |
+| 3.4 | Integrating policy-as-code with Terraform | Next | Not started |
 | Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
 
 ## What has been demonstrated
@@ -27,9 +28,10 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 - **Independent verification:** queried AWS and Google Cloud APIs through their CLIs to compare actual resource settings with Terraform configuration and outputs.
 - **Evidence collection:** preserved Terraform plan/state exports, a structured module attestation, a production plan, independent GCP verification and cleanup records, and a version-specific AWS evidence receipt, retention response, negative-test transcript, and hash verification.
 - **Evidence integrity and chain of custody:** automated capture of four workspace artifacts, created a SHA-256 manifest, uploaded a versioned bundle into an Object Lock vault, and independently downloaded and verified the exact version before teardown.
+- **Policy-as-code and remediation testing:** evaluated real Terraform JSON plans against three NIST-mapped Rego policies, recorded eight passing unit tests, detected four intentional violations, and verified zero findings after correcting the same resource addresses in a separate fixture.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
-Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5.
+Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Lab 3.3 generated two eight-resource plans without applying either, so it adds no deployed resources to these counts.
 
 ## Repository structure
 
@@ -43,9 +45,17 @@ cgep-labs/
 │   │   ├── compliant-gcs/            # Lab 2.4: development consumer
 │   │   ├── compliant-gcs-prod/       # Lab 2.4: production plan only
 │   │   ├── compliant-gcs-negative/   # Lab 2.4: rejected production configuration
-│   │   └── evidence-vault/           # Lab 2.5: protected evidence storage
+│   │   ├── evidence-vault/           # Lab 2.5: protected evidence storage
+│   │   ├── policy-fixture/           # Lab 3.3: intentionally flawed plan-only fixture
+│   │   └── policy-fixture-remediated/ # Lab 3.3: corrected plan-only fixture
 │   └── modules/
 │       └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
+├── policies/
+│   ├── README.md
+│   ├── sc28_encryption.rego
+│   ├── ac3_no_public.rego
+│   ├── cm6_required_tags.rego
+│   └── tests/                      # Eight Rego unit tests
 ├── scripts/
 │   └── capture-evidence.sh          # Lab 2.5: bundle, hash, upload, receipt
 └── evidence/
@@ -58,13 +68,20 @@ cgep-labs/
     │   ├── verification.txt
     │   ├── production-plan.txt
     │   └── cleanup.txt
-    └── lab-2-5/
-        ├── receipt.json
-        ├── retention.json
-        ├── deletion-test.txt
-        ├── object-metadata.json
-        ├── integrity-verification.txt
-        └── cleanup.txt
+    ├── lab-2-5/
+    │   ├── receipt.json
+    │   ├── retention.json
+    │   ├── deletion-test.txt
+    │   ├── object-metadata.json
+    │   ├── integrity-verification.txt
+    │   └── cleanup.txt
+    └── lab-3-3/
+        ├── noncompliant-plan.json
+        ├── noncompliant-results.json
+        ├── remediated-plan.json
+        ├── remediated-results.json
+        ├── opa-test-results.json
+        └── opa-version.txt
 ```
 
 A primitive is a standalone Terraform deployment. A module is reusable infrastructure consumed by other configurations. Separating source code from evidence makes it possible to review both the intended configuration and the recorded outcomes.
@@ -114,6 +131,23 @@ The script improves on the course's sample by failing on capture errors or empty
 
 [Vault and capture documentation](terraform/primitives/evidence-vault/README.md) · [Capture script](scripts/capture-evidence.sh) · [Receipt](evidence/lab-2-5/receipt.json) · [Retention](evidence/lab-2-5/retention.json) · [Deletion test](evidence/lab-2-5/deletion-test.txt) · [Object metadata](evidence/lab-2-5/object-metadata.json) · [Integrity verification](evidence/lab-2-5/integrity-verification.txt) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/6b22dacd02b6c2b655af0087f13ad30c4dd7f93c)
 
+## Lab 3.3 — Writing compliance policies in Rego
+
+This lab implements the next layer of compliance engineering: an automated assessment of proposed infrastructure before deployment. Open Policy Agent (OPA) evaluates three NIST-mapped Rego policies against synthetic unit-test inputs and two actual Terraform JSON plans. No cloud resources were applied.
+
+| Policy | Severity | Unit tests | Original violations | Remediated violations |
+| --- | --- | ---: | ---: | ---: |
+| SC-28 — Customer-managed encryption key | High | 2/2 | 1 | 0 |
+| AC-3 — Bucket access restrictions and management port exposure | Critical | 3/3 | 2 | 0 |
+| CM-6 — Required compliance labels | Medium | 3/3 | 1 | 0 |
+| **Total** | | **8/8** | **4** | **0** |
+
+The original fixture contains one baseline bucket, three intentionally deficient buckets and a public SSH rule alongside planned key and network resources. The remediated fixture retains the same resource addresses and corrects each of the four findings. Both plans, both assessment results and the unit-test evidence are retained, enabling a reproducible before-and-after comparison.
+
+OPA returned empty deny sets for the corrected input under the tested rule logic. This does not establish complete NIST compliance, validate physical deployment, or yet implement a CI gate that fails on policy violations. See the policy README for coverage gaps, including unresolved CMEK values, nested module traversal, firewall range handling and label-value validation.
+
+[Policy documentation](policies/README.md) · [Unit-test results](evidence/lab-3-3/opa-test-results.json) · [Original plan](evidence/lab-3-3/noncompliant-plan.json) · [Original findings](evidence/lab-3-3/noncompliant-results.json) · [Remediated plan](evidence/lab-3-3/remediated-plan.json) · [Remediated findings](evidence/lab-3-3/remediated-results.json) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/9b26b9746dc5e4c5a961bfd844e1f95040e512eb)
+
 ## Control coverage at a glance
 
 These are lab-specific mappings to NIST SP 800-53 control objectives, not a complete control assessment.
@@ -131,6 +165,8 @@ These are lab-specific mappings to NIST SP 800-53 control objectives, not a comp
 
 Lab 2.5 extends the earlier mappings through protection of audit information (AU-9), retention (AU-11), and evidence integrity (SI-7), alongside the vault's SC-28 and AC-3 configuration settings. See the [Lab 2.5 control mapping](terraform/primitives/evidence-vault/README.md#control-mapping) for precise evidence and limitations.
 
+Lab 3.3 operationalizes selected SC-28, AC-3 and CM-6 requirements as executable plan-time checks. See the [policy library](policies/README.md#policy-catalog) for tested requirements and boundaries.
+
 ## Evidence methodology
 
 1. **Define:** express the intended configuration in Terraform and map it to a control objective.
@@ -144,11 +180,13 @@ Lab 2.5 extends the earlier mappings through protection of audit information (AU
 
 Lab 2.5 adds cryptographic manifest generation, exact-version storage receipts, negative deletion testing, and independent byte-level verification to this workflow. Hash agreement establishes consistency with the stored manifest; it is not by itself a signature or proof of authorship.
 
+Lab 3.3 adds a plan-only assessment and remediation feedback loop: generate a proposed plan, run policy unit tests, evaluate the plan, correct the source, regenerate, and retain both sets of results. It intentionally stops before applying either plan.
+
 A plan describes intention, not a completed deployment. Terraform state and outputs describe Terraform's recorded view. Cloud API verification provides separate configuration observations. None, in isolation, proves ongoing control effectiveness or organizational compliance.
 
 ## Environment and prerequisites
 
-The labs were executed on an Apple Silicon Mac using zsh, Homebrew, Git, GitHub CLI, Terraform 1.17.3, AWS CLI v2, and Google Cloud CLI. Provider versions used: AWS 5.100.0, random 3.9.1, Google 5.45.2. Lab-specific README files contain the details necessary for reviewing the configurations.
+The labs were executed on an Apple Silicon Mac using zsh, Homebrew, Git, GitHub CLI, Terraform 1.17.3, AWS CLI v2, and Google Cloud CLI. Provider versions used: AWS 5.100.0, random 3.9.1, Google 5.45.2. Lab 3.3 also used OPA 1.23.3 with Rego v1 on darwin/arm64. Lab-specific README files contain the details necessary for reviewing the configurations.
 
 Reproduction requires authorized lab accounts, appropriate permissions, a verified project/region, and usable temporary credentials. The AWS lab used us-east-2 because of the account's regional restriction rather than the course's default region. The GCP lab used us-central1.
 
@@ -170,4 +208,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 
 - [Lab 2.5 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/02_05_iac_as_compliance_evidence.md)
 
-The next milestone is [Lab 3.3 — Writing Compliance Policies in Rego](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_03_writing_compliance_policies_rego.md).
+- [Lab 3.3 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_03_writing_compliance_policies_rego.md)
+
+The next milestone is [Lab 3.4 — Integrating Policy-as-Code with Terraform](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_04_integrating_pac_with_terraform.md).
