@@ -1,0 +1,129 @@
+name: grc-gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+env:
+  AWS_REGION: us-east-2
+  TF_WORKING_DIR: terraform/primitives/compliant-s3
+
+jobs:
+  grc-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Reject external pull requests
+        id: fork_guard
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: exit 1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      - name: Install security tools
+        id: tools
+        run: |
+          curl -fsSL https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz -o conftest.tar.gz
+
+          echo "c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985  conftest.tar.gz" | sha256sum -c -
+
+          sudo tar -xzf conftest.tar.gz -C /usr/local/bin conftest
+
+          curl -fsSL https://github.com/aquasecurity/tfsec/releases/download/v1.28.14/tfsec-linux-amd64 -o tfsec
+
+          sudo install -m 0755 tfsec /usr/local/bin/tfsec
+
+      - name: Terraform plan
+        id: plan
+        shell: bash
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform init -input=false
+          terraform validate
+
+          terraform plan -out=tfplan -input=false -no-color \
+            -var="project_name=cgep-lab" \
+            -var="environment=dev" | tee plan.txt
+
+          terraform show -json tfplan > plan.json
+
+      - name: Conftest policy gate
+        id: conftest
+        shell: bash
+        run: |
+          mkdir -p evidence/lab-4-3
+          STATUS=0
+
+          bash scripts/policy-gate.sh --workspace "$TF_WORKING_DIR" || STATUS=$?
+
+          cp evidence/lab-3-4/conftest-results.json \
+            evidence/lab-4-3/conftest-results.json
+
+          exit "$STATUS"
+
+      - name: tfsec scan
+        id: tfsec
+        if: always() && steps.tools.outcome == 'success'
+        run: |
+          mkdir -p evidence/lab-4-3
+
+          tfsec "$TF_WORKING_DIR" --format sarif \
+            --out evidence/lab-4-3/tfsec.sarif --soft-fail
+
+          tfsec "$TF_WORKING_DIR" --minimum-severity HIGH
+
+      - name: Collect evidence
+        if: always() && steps.fork_guard.outcome != 'failure'
+        run: |
+          mkdir -p evidence/lab-4-3
+
+          for file in plan.json plan.txt; do
+            if [[ -f "$TF_WORKING_DIR/$file" ]]; then
+              cp "$TF_WORKING_DIR/$file" evidence/lab-4-3/
+            fi
+          done
+
+          printf 'Plan: %s\nConftest: %s\ntfsec: %s\n' \
+            "${{ steps.plan.outcome }}" \
+            "${{ steps.conftest.outcome }}" \
+            "${{ steps.tfsec.outcome }}" \
+            > evidence/lab-4-3/run-status.txt
+
+      - name: Upload evidence
+        if: always() && steps.fork_guard.outcome != 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: grc-evidence-${{ github.run_id }}
+          path: evidence/lab-4-3/
+          retention-days: 90
+
+      - name: Comment on pull request
+        if: always() && github.event_name == 'pull_request' && steps.fork_guard.outcome != 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr comment "$PR_NUMBER" --body \
+            "GRC gate: Conftest=${{ steps.conftest.outcome }}, tfsec=${{ steps.tfsec.outcome }}. Evidence: grc-evidence-${{ github.run_id }}."
