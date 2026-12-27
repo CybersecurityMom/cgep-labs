@@ -52,9 +52,12 @@ put_object() {
     --body "$1" \
     --if-none-match '*' \
     --checksum-algorithm SHA256 \
-    --query VersionId --output text)
+    --query VersionId --output text) || return 1
 
-  [[ -n "$version" && "$version" != "None" && "$version" != "null" ]]
+  [[ -n "$version" && "$version" != "None" && "$version" != "null" ]] || {
+    echo "FAIL: Missing S3 VersionId" >&2
+    return 1
+  }
 
   printf '%s\n' "$version"
 }

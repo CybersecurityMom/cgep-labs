@@ -153,7 +153,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           gh pr comment "$PR_NUMBER" --body \
-            "GRC gate: Conftest=${{ steps.conftest.outcome }}, tfsec=${{ steps.tfsec.outcome }}. Evidence: grc-evidence-${{ github.run_id }}."
+            "GRC gate: Conftest=${{ steps.conftest.outcome }}, tfsec=${{ steps.tfsec.outcome }}, signing=${{ steps.sign.outcome }}. Evidence: grc-evidence-${{ github.run_id }}."
 
       - name: Enforce gate
         if: always()
