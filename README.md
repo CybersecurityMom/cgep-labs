@@ -21,6 +21,7 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 | 4.3 | Building a GRC evidence pipeline — AWS OIDC and GitHub Actions | Executed: passing PR merged, failing PR blocked and closed; evidence retained | [Pipeline documentation](terraform/primitives/oidc-trust/README.md) · [Evidence](evidence/lab-4-3/) |
 | 4.4 | Evidence management and chain of custody | Executed: signed upload succeeded, exact versions verified, local tamper rejected | [Writeup](WRITEUP.md#lab-44--evidence-management-and-chain-of-custody) · [Evidence](evidence/lab-4-4/) |
 | 5.2 | AWS security services baseline | Partially completed: CloudTrail deployed, verified and destroyed; Security Hub blocked by SCP | [Lab documentation](terraform/baselines/aws/README.md) · [Evidence](evidence/lab-5-2/) |
+| 5.4 | GCP security services baseline | Partially completed: keyless GitHub federation and three audit configurations verified; Organization Policy permissions unavailable; cleanup verified | [Lab documentation](terraform/baselines/gcp/README.md) · [Evidence](evidence/lab-5-4/) |
 | Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
 
 ## What has been demonstrated
@@ -36,6 +37,7 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 - **Continuous compliance enforcement:** provisioned AWS OIDC federation for GitHub Actions, ran Terraform plans and two automated scanners in CI, retained evidence for both outcomes, and demonstrated a real branch-protection block on a deliberately deficient access-control change. No S3 resources were applied in the pipeline.
 - **Signed chain of custody:** signed the CI evidence bundle using GitHub OIDC and Cosign, persisted four versioned objects in a governed S3 vault, verified the exact workflow identity and signed execution metadata, and independently rejected a locally altered bundle.
 - **Cloud-native audit baseline:** deployed and verified management-event logging across regions, log-file validation configuration and an encrypted, non-public log destination. Detected and respected an account-level service-control-policy restriction instead of representing unavailable Security Hub findings as evidence.
+- **Cross-cloud workload identity:** verified live GitHub OIDC federation to Google Cloud with zero user-managed service account keys, a repository-scoped trust condition, and successful read-only API access. Resolved an immutable subject mismatch without loosening trust; independently verified nine audit-log configuration combinations across three GCP services.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
 Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Labs 3.3 and 3.4 generated two eight-resource GCP plans and two AWS plans (11 and 10 proposed creations), respectively, without applying them. They add no deployed resources to these counts. Lab 4.3 provisioned three additional IAM configuration resources (provider, role and policy attachment), which remain configured for subsequent work. Both Lab 4.3 test pipeline runs planned 11 additions but did not apply them. Lab 4.4 recreated seven evidence-vault resources and retained the live vault and IAM role for subsequent labs; its successful PR pipeline also produced a plan without applying the source infrastructure.
@@ -48,7 +50,8 @@ cgep-labs/
 ├── WRITEUP.md                     # Lab 4.4: chain of custody and control mappings
 ├── .gitignore
 ├── .github/workflows/
-│   └── grc-gate.yml                # Labs 4.3–4.4: policy gate and signed evidence
+│   ├── grc-gate.yml                # Labs 4.3–4.4: policy gate and signed evidence
+│   └── gcp-wif-demo.yml            # Lab 5.4: keyless GitHub-to-GCP proof
 ├── terraform/
 │   ├── primitives/
 │   │   ├── compliant-s3/             # Lab 2.3: AWS data + logging buckets
@@ -62,7 +65,8 @@ cgep-labs/
 │   ├── modules/
 │   │   └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
 │   └── baselines/
-│       └── aws/                    # Lab 5.2: CloudTrail / Security Hub baseline
+│       ├── aws/                    # Lab 5.2: CloudTrail / Security Hub baseline
+│       └── gcp/                    # Lab 5.4: WIF, audit logging, optional Org Policy
 ├── policies/
 │   ├── README.md
 │   ├── sc28_encryption.rego
@@ -119,14 +123,21 @@ cgep-labs/
     │   ├── receipt-version.txt      # Exact receipt version
     │   ├── verification.txt        # Successful independent verification
     │   └── tamper-test.txt          # Expected rejection of changed bytes
-    └── lab-5-2/
-        ├── cloudtrail-config.json
-        ├── cloudtrail-status.json
-        ├── cloudtrail-selectors.json
-        ├── bucket-access.json
-        ├── bucket-encryption.json
-        ├── securityhub-restriction.json
-        ├── plan-summary.json
+    ├── lab-5-2/
+    │   ├── cloudtrail-config.json
+    │   ├── cloudtrail-status.json
+    │   ├── cloudtrail-selectors.json
+    │   ├── bucket-access.json
+    │   ├── bucket-encryption.json
+    │   ├── securityhub-restriction.json
+    │   ├── plan-summary.json
+    │   └── cleanup.txt
+    └── lab-5-4/
+        ├── iam-policy.json
+        ├── wif-provider.json
+        ├── wif-demo.json
+        ├── user-managed-key-count.txt
+        ├── org-policy-permissions.json
         └── cleanup.txt
 ```
 
@@ -266,6 +277,24 @@ The full lab remains partially complete pending authorized access to Security Hu
 
 [Baseline documentation](terraform/baselines/aws/README.md) · [Evidence](evidence/lab-5-2/) · [Account restriction](evidence/lab-5-2/securityhub-restriction.json) · [Cleanup](evidence/lab-5-2/cleanup.txt)
 
+## Lab 5.4 — GCP security services baseline (partial)
+
+The GCP baseline connects GitHub Actions to a dedicated service account using scoped Workload Identity Federation and enables project-level Data Access audit configuration for Cloud Storage, Cloud KMS and IAM. An existing organization was identified, but the authenticated principal did not have the three tested Organization Policy administration permissions. No permission escalation or billing-plan upgrade was attempted.
+
+| Check | Observed outcome |
+| --- | --- |
+| Terraform deployment | Eight managed resources created |
+| Audit configuration | Three services, each with ADMIN_READ, DATA_READ and DATA_WRITE independently verified |
+| GitHub OIDC | Initial STS rejection traced to immutable subject format; a single provider update corrected the condition without loosening the repository/owner/workflow restrictions |
+| Keyless API access | [Successful run](https://github.com/CybersecurityMom/cgep-labs/actions/runs/52179630342), attempt 2: read-only GCS listing returned zero buckets; evidence artifact uploaded |
+| Service account keys | Zero user-managed keys |
+| Organization Policy | Blocked: no create, update or delete permissions returned; optional controls not deployed or tested |
+| Cleanup | Eight destroyed; empty state, no lab service account, no active lab pool, soft-deleted pool state and original audit configuration independently verified; three lab variables removed |
+
+The audit configuration evidence does not establish delivery of individual log records. The Viewer role is broader than least privilege for the listing operation. The cleanup evidence records the pool's `DELETED` lifecycle state rather than assuming immediate permanent deletion.
+
+[Baseline documentation](terraform/baselines/gcp/README.md) · [Evidence](evidence/lab-5-4/) · [Federation proof](evidence/lab-5-4/wif-demo.json) · [Permission exception](evidence/lab-5-4/org-policy-permissions.json) · [Cleanup](evidence/lab-5-4/cleanup.txt)
+
 ## Control coverage at a glance
 
 These are lab-specific mappings to NIST SP 800-53 control objectives, not a complete control assessment.
@@ -337,4 +366,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 
 - [Lab 5.2 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_02_aws_security_services.md)
 
-The next milestone is [Lab 5.4 — GCP Security Services](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_04_gcp_security_services.md), subject to account access and cost requirements. Lab 5.2's Security Hub requirement remains deferred.
+- [Lab 5.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_04_gcp_security_services.md)
+
+The next milestone is Chapter 6 (OSCAL), followed by the capstone. The Lab 5.2 Security Hub and Lab 5.4 Organization Policy requirements remain deferred pending authorized access or an instructor-approved alternative.

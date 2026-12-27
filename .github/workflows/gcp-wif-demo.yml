@@ -1,0 +1,88 @@
+name: gcp-wif-demo
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/gcp-wif-demo.yml'
+      - 'terraform/baselines/gcp/**'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  wif-demo:
+    if: >-
+      vars.GCP_WIF_PROVIDER != '' &&
+      vars.GCP_WIF_SERVICE_ACCOUNT != '' &&
+      vars.GCP_PROJECT_ID != '' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Diagnose non-secret OIDC identity claims
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          from urllib.parse import urlencode
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          sep = "&" if "?" in url else "?"
+          request = urllib.request.Request(
+              url + sep + urlencode({"audience": "cgep-wif-claim-diagnostic"}),
+              headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+          )
+          token = json.load(urllib.request.urlopen(request))["value"]
+          payload = token.split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+          keys = ("repository", "repository_id", "repository_owner_id", "workflow_ref", "event_name", "ref", "sub")
+          # Never print the bearer token, JWT, credentials file, or any other claims.
+          print(json.dumps({key: claims.get(key) for key in keys}, indent=2))
+          PY
+
+      - name: Authenticate with GitHub OIDC
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+
+      - name: Verify read-only federated access
+        shell: bash
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          count=$(gcloud storage buckets list --project="$GCP_PROJECT_ID" --format='value(name)' | wc -l | tr -d '[:space:]')
+          echo "PASS: Federated read-only GCS bucket listing; count=$count"
+          python3 - "$count" <<'PY' > wif-demo.json
+          import json, os, sys
+          print(json.dumps({
+              "authentication": "GitHub OIDC via GCP Workload Identity Federation",
+              "operation": "gcloud storage buckets list",
+              "result": "PASS",
+              "bucket_count": int(sys.argv[1]),
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "event": os.environ["GITHUB_EVENT_NAME"]
+          }, indent=2))
+          PY
+
+      - name: Upload identity-test evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wif-evidence-${{ github.run_id }}
+          path: wif-demo.json
+          if-no-files-found: error
+          retention-days: 90

@@ -1,0 +1,9 @@
+{
+  "authentication": "GitHub OIDC via GCP Workload Identity Federation",
+  "operation": "gcloud storage buckets list",
+  "result": "PASS",
+  "bucket_count": 0,
+  "run_id": "52179630342",
+  "run_attempt": "2",
+  "event": "pull_request"
+}
