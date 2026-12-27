@@ -1,0 +1,12 @@
+{
+  "AC-3": [
+    "[AC-3] google_compute_firewall.open_ssh: management port 22 open to 0.0.0.0/0.",
+    "[AC-3] google_storage_bucket.bad_public: bucket access restrictions are insufficient."
+  ],
+  "CM-6": [
+    "[CM-6] google_storage_bucket.bad_no_labels: missing required labels [\"compliance_scope\", \"environment\", \"managed_by\", \"project\"]."
+  ],
+  "SC-28": [
+    "[SC-28] google_storage_bucket.bad_no_cmek: missing customer-managed encryption key."
+  ]
+}

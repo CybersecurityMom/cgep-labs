@@ -1,0 +1,8 @@
+Version: 1.23.3
+Build Commit: 
+Build Timestamp: 
+Build Hostname: 
+Go Version: go1.27.5
+Platform: darwin/arm64
+Rego Version: v1
+WebAssembly: unavailable

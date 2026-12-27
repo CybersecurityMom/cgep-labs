@@ -1,0 +1,82 @@
+[
+  {
+    "location": {
+      "file": "policies/tests/ac3_no_public_test.rego",
+      "row": 59,
+      "col": 1
+    },
+    "package": "data.compliance.ac3_test",
+    "name": "test_public_bucket_fails",
+    "duration": 6606334
+  },
+  {
+    "location": {
+      "file": "policies/tests/cm6_required_tags_test.rego",
+      "row": 57,
+      "col": 1
+    },
+    "package": "data.compliance.cm6_test",
+    "name": "test_partial_fails",
+    "duration": 6673083
+  },
+  {
+    "location": {
+      "file": "policies/tests/cm6_required_tags_test.rego",
+      "row": 53,
+      "col": 1
+    },
+    "package": "data.compliance.cm6_test",
+    "name": "test_complete_passes",
+    "duration": 6505958
+  },
+  {
+    "location": {
+      "file": "policies/tests/ac3_no_public_test.rego",
+      "row": 55,
+      "col": 1
+    },
+    "package": "data.compliance.ac3_test",
+    "name": "test_compliant_bucket_passes",
+    "duration": 6724834
+  },
+  {
+    "location": {
+      "file": "policies/tests/cm6_required_tags_test.rego",
+      "row": 62,
+      "col": 1
+    },
+    "package": "data.compliance.cm6_test",
+    "name": "test_no_labels_fail",
+    "duration": 6736916
+  },
+  {
+    "location": {
+      "file": "policies/tests/sc28_encryption_test.rego",
+      "row": 38,
+      "col": 1
+    },
+    "package": "data.compliance.sc28_test",
+    "name": "test_compliant_passes",
+    "duration": 6750084
+  },
+  {
+    "location": {
+      "file": "policies/tests/sc28_encryption_test.rego",
+      "row": 42,
+      "col": 1
+    },
+    "package": "data.compliance.sc28_test",
+    "name": "test_noncompliant_fails",
+    "duration": 6795625
+  },
+  {
+    "location": {
+      "file": "policies/tests/ac3_no_public_test.rego",
+      "row": 64,
+      "col": 1
+    },
+    "package": "data.compliance.ac3_test",
+    "name": "test_open_management_port_fails",
+    "duration": 6773750
+  }
+]
