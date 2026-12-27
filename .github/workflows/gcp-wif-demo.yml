@@ -27,6 +27,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Diagnose non-secret OIDC identity claims
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+          from urllib.parse import urlencode
+
+          url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          sep = "&" if "?" in url else "?"
+          request = urllib.request.Request(
+              url + sep + urlencode({"audience": "cgep-wif-claim-diagnostic"}),
+              headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]}
+          )
+          token = json.load(urllib.request.urlopen(request))["value"]
+          payload = token.split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+          keys = ("repository", "repository_id", "repository_owner_id", "workflow_ref", "event_name", "ref", "sub")
+          # Never print the bearer token, JWT, credentials file, or any other claims.
+          print(json.dumps({key: claims.get(key) for key in keys}, indent=2))
+          PY
+
       - name: Authenticate with GitHub OIDC
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
         with:
