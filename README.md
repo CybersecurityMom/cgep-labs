@@ -20,6 +20,7 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 | 3.4 | Integrating policy-as-code with Terraform — AWS | Complete: three checks passed on baseline; intentional encryption defect rejected; plan only | [Policy gate documentation](policies/README.md#lab-34--integrating-policy-as-code-with-terraform) · [Evidence](evidence/lab-3-4/) |
 | 4.3 | Building a GRC evidence pipeline — AWS OIDC and GitHub Actions | Executed: passing PR merged, failing PR blocked and closed; evidence retained | [Pipeline documentation](terraform/primitives/oidc-trust/README.md) · [Evidence](evidence/lab-4-3/) |
 | 4.4 | Evidence management and chain of custody | Executed: signed upload succeeded, exact versions verified, local tamper rejected | [Writeup](WRITEUP.md#lab-44--evidence-management-and-chain-of-custody) · [Evidence](evidence/lab-4-4/) |
+| 5.2 | AWS security services baseline | Partially completed: CloudTrail deployed, verified and destroyed; Security Hub blocked by SCP | [Lab documentation](terraform/baselines/aws/README.md) · [Evidence](evidence/lab-5-2/) |
 | Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
 
 ## What has been demonstrated
@@ -34,6 +35,7 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 - **Fail-closed plan-time enforcement:** extended the policy library with three AWS rules and a Bash/Conftest gate. Demonstrated that the valid S3 plan exits successfully while an otherwise comparable plan lacking its primary encryption configuration is rejected with exit code 1. Validated the saved gate decisions and preserved the input plans.
 - **Continuous compliance enforcement:** provisioned AWS OIDC federation for GitHub Actions, ran Terraform plans and two automated scanners in CI, retained evidence for both outcomes, and demonstrated a real branch-protection block on a deliberately deficient access-control change. No S3 resources were applied in the pipeline.
 - **Signed chain of custody:** signed the CI evidence bundle using GitHub OIDC and Cosign, persisted four versioned objects in a governed S3 vault, verified the exact workflow identity and signed execution metadata, and independently rejected a locally altered bundle.
+- **Cloud-native audit baseline:** deployed and verified management-event logging across regions, log-file validation configuration and an encrypted, non-public log destination. Detected and respected an account-level service-control-policy restriction instead of representing unavailable Security Hub findings as evidence.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
 Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Labs 3.3 and 3.4 generated two eight-resource GCP plans and two AWS plans (11 and 10 proposed creations), respectively, without applying them. They add no deployed resources to these counts. Lab 4.3 provisioned three additional IAM configuration resources (provider, role and policy attachment), which remain configured for subsequent work. Both Lab 4.3 test pipeline runs planned 11 additions but did not apply them. Lab 4.4 recreated seven evidence-vault resources and retained the live vault and IAM role for subsequent labs; its successful PR pipeline also produced a plan without applying the source infrastructure.
@@ -57,8 +59,10 @@ cgep-labs/
 │   │   ├── policy-fixture/           # Lab 3.3: intentionally flawed plan-only fixture
 │   │   ├── policy-fixture-remediated/ # Lab 3.3: corrected plan-only fixture
 │   │   └── oidc-trust/               # Lab 4.3: GitHub federated IAM role
-│   └── modules/
-│       └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
+│   ├── modules/
+│   │   └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
+│   └── baselines/
+│       └── aws/                    # Lab 5.2: CloudTrail / Security Hub baseline
 ├── policies/
 │   ├── README.md
 │   ├── sc28_encryption.rego
@@ -110,11 +114,20 @@ cgep-labs/
     │   ├── passing/                 # Five passing-run files
     │   ├── rejected/                # Five rejected-run files
     │   └── merge-blocked.json       # GitHub merge state and failed check
-    └── lab-4-4/
-        ├── receipt.json             # Exact bundle, hash and signature versions
-        ├── receipt-version.txt      # Exact receipt version
-        ├── verification.txt        # Successful independent verification
-        └── tamper-test.txt          # Expected rejection of changed bytes
+    ├── lab-4-4/
+    │   ├── receipt.json             # Exact bundle, hash and signature versions
+    │   ├── receipt-version.txt      # Exact receipt version
+    │   ├── verification.txt        # Successful independent verification
+    │   └── tamper-test.txt          # Expected rejection of changed bytes
+    └── lab-5-2/
+        ├── cloudtrail-config.json
+        ├── cloudtrail-status.json
+        ├── cloudtrail-selectors.json
+        ├── bucket-access.json
+        ├── bucket-encryption.json
+        ├── securityhub-restriction.json
+        ├── plan-summary.json
+        └── cleanup.txt
 ```
 
 A primitive is a standalone Terraform deployment. A module is reusable infrastructure consumed by other configurations. Separating source code from evidence makes it possible to review both the intended configuration and the recorded outcomes.
@@ -235,6 +248,24 @@ This is evidence of tested authenticity, integrity, timeliness through Sigstore 
 
 [Detailed chain-of-custody writeup](WRITEUP.md) · [Signing script](scripts/sign-evidence.sh) · [Verification script](scripts/verify-evidence.sh) · [Receipt and verification records](evidence/lab-4-4/)
 
+## Lab 5.2 — AWS security services baseline (partial)
+
+The full baseline defines a multi-region CloudTrail management-event trail with log-file validation, a dedicated S3 bucket with encryption and public-access prevention, and the Security Hub CSPM NIST SP 800-53 Rev 5 and AWS Foundational Security Best Practices subscriptions. Initial AWS preflight succeeded for CloudTrail but Security Hub's DescribeHub operation returned an explicit deny in an AWS Organizations service control policy (SCP). The account remained on its free plan, with no permission or subscription workaround attempted.
+
+| Check | Observed outcome |
+| --- | --- |
+| Full baseline | Terraform validation passed; plan proposed nine additions, no changes or removals |
+| Scoped CloudTrail deployment | Six resources created; Security Hub resources excluded |
+| Live configuration and logging | Multi-region and global service events enabled; log-file validation enabled; logging active; management events only |
+| Log bucket | AES256 default encryption and all four public access block flags independently verified |
+| Security Hub | Blocked at preflight by explicit SCP deny; no enablement attempted; no actual findings captured |
+| AWS Config | Optional service omitted |
+| Cleanup | Six managed resources destroyed; empty Terraform state and zero matching AWS trails and log buckets confirmed |
+
+The full lab remains partially complete pending authorized access to Security Hub or an instructor-approved alternative. Log-file validation was confirmed as a configuration setting, not by verifying a delivered digest. The signed pull-request gate evaluates the existing Lab 2.3 fixture; it is not a validation of this baseline's live configuration or a signature over these specific findings files.
+
+[Baseline documentation](terraform/baselines/aws/README.md) · [Evidence](evidence/lab-5-2/) · [Account restriction](evidence/lab-5-2/securityhub-restriction.json) · [Cleanup](evidence/lab-5-2/cleanup.txt)
+
 ## Control coverage at a glance
 
 These are lab-specific mappings to NIST SP 800-53 control objectives, not a complete control assessment.
@@ -304,4 +335,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 
 - [Lab 4.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_04_evidence_chain_of_custody.md)
 
-The next milestone is Chapter 5.
+- [Lab 5.2 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_02_aws_security_services.md)
+
+The next milestone is [Lab 5.4 — GCP Security Services](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_04_gcp_security_services.md), subject to account access and cost requirements. Lab 5.2's Security Hub requirement remains deferred.
