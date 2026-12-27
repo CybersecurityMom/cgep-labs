@@ -8,26 +8,28 @@ My background in cybersecurity, federal information security, NIST control docum
 
 ## Progress
 
-Status as of December 26, 2026 (US Eastern time). These are self-reported lab milestones, not an instructor's grading determination or a claim that certification has been earned.
+Status as of December 27, 2026 (US Eastern time). These are self-reported lab milestones, not an instructor's grading determination or a claim that certification has been earned.
 
 | Lab | Focus | Status | Artifacts |
 | --- | --- | --- | --- |
 | Setup | Local development environment, Git, GitHub, cloud CLI tools | Complete | [Repository structure](#repository-structure) |
 | 2.3 | First compliant resource — AWS S3 | Executed, verified, cleaned up | [Lab documentation](terraform/primitives/compliant-s3/README.md) · [Evidence](evidence/lab-2-3/) |
 | 2.4 | Reusable compliance module — Google Cloud Storage and KMS | Development deployed and cleaned up; production plan and negative test completed | [Lab documentation](terraform/modules/compliant-gcs-bucket/README.md) · [Evidence](evidence/lab-2-4/) |
-| 2.5 | Infrastructure-as-code as compliance evidence | Next | Not started |
+| 2.5 | Infrastructure-as-code as compliance evidence — AWS S3 Object Lock | Executed, integrity verified, deletion protection tested, cleaned up | [Lab documentation](terraform/primitives/evidence-vault/README.md) · [Evidence](evidence/lab-2-5/) |
+| 3.3 | Writing compliance policies in Rego | Next | Not started |
 | Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
 
 ## What has been demonstrated
 
 - **Multi-cloud Infrastructure as Code (IaC):** deployed a standalone AWS S3 configuration and a reusable Google Cloud Terraform module in real lab accounts.
 - **Security by configuration:** encoded encryption, public access restrictions, key management, retention, versioning, logging configuration, and consistent resource metadata.
-- **Preventive control testing:** demonstrated that a production storage configuration with an insufficient retention period is rejected before deployment.
+- **Preventive control testing:** demonstrated that a production storage configuration with an insufficient retention period is rejected before deployment, and that a protected evidence object cannot be deleted without the authorized governance bypass.
 - **Independent verification:** queried AWS and Google Cloud APIs through their CLIs to compare actual resource settings with Terraform configuration and outputs.
-- **Evidence collection:** preserved Terraform plan/state exports, a structured module attestation, a production plan, and independent GCP verification and cleanup records.
+- **Evidence collection:** preserved Terraform plan/state exports, a structured module attestation, a production plan, independent GCP verification and cleanup records, and a version-specific AWS evidence receipt, retention response, negative-test transcript, and hash verification.
+- **Evidence integrity and chain of custody:** automated capture of four workspace artifacts, created a SHA-256 manifest, uploaded a versioned bundle into an Object Lock vault, and independently downloaded and verified the exact version before teardown.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
-Across the first two labs, Terraform reported **15 managed resources created and subsequently destroyed** (11 in Lab 2.3 and four in Lab 2.4). This count includes Terraform-managed configuration resources and a random identifier; it is not a count of 15 distinct cloud services. GCP deletion has asynchronous lifecycle states described below.
+Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5.
 
 ## Repository structure
 
@@ -40,18 +42,28 @@ cgep-labs/
 │   │   ├── compliant-s3/             # Lab 2.3: AWS data + logging buckets
 │   │   ├── compliant-gcs/            # Lab 2.4: development consumer
 │   │   ├── compliant-gcs-prod/       # Lab 2.4: production plan only
-│   │   └── compliant-gcs-negative/   # Lab 2.4: rejected production configuration
+│   │   ├── compliant-gcs-negative/   # Lab 2.4: rejected production configuration
+│   │   └── evidence-vault/           # Lab 2.5: protected evidence storage
 │   └── modules/
 │       └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
+├── scripts/
+│   └── capture-evidence.sh          # Lab 2.5: bundle, hash, upload, receipt
 └── evidence/
     ├── lab-2-3/
     │   ├── plan.json
     │   └── state.json
-    └── lab-2-4/
-        ├── plan.json
-        ├── attestation.json
-        ├── verification.txt
-        ├── production-plan.txt
+    ├── lab-2-4/
+    │   ├── plan.json
+    │   ├── attestation.json
+    │   ├── verification.txt
+    │   ├── production-plan.txt
+    │   └── cleanup.txt
+    └── lab-2-5/
+        ├── receipt.json
+        ├── retention.json
+        ├── deletion-test.txt
+        ├── object-metadata.json
+        ├── integrity-verification.txt
         └── cleanup.txt
 ```
 
@@ -84,6 +96,24 @@ The development bucket was destroyed, active lookup returned HTTP 404, and Terra
 
 [Module documentation and test procedures](terraform/modules/compliant-gcs-bucket/README.md) · [Attestation](evidence/lab-2-4/attestation.json) · [Independent verification](evidence/lab-2-4/verification.txt) · [Production plan](evidence/lab-2-4/production-plan.txt) · [Cleanup evidence](evidence/lab-2-4/cleanup.txt) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/f90d498000696a8da4afadb3f4aac9f97a0b6ab9)
 
+## Lab 2.5 — Infrastructure as code as compliance evidence
+
+The evidence vault uses an S3 Object Lock configuration with versioning, AES256 encryption, public access restrictions, one-day GOVERNANCE retention, and a bucket-deletion policy. The capture script collects a fresh Terraform plan, live state, Git commit details and Terraform version, hashes each artifact using SHA-256, and uploads a compressed bundle with a checksum. A receipt records the precise S3 VersionId.
+
+| Test | Observed outcome |
+| --- | --- |
+| Deployment | 11 source resources recreated; seven vault resources deployed |
+| Bucket retention | AWS independently confirmed GOVERNANCE, one day |
+| Upload | One 4,405-byte bundle; nonempty VersionId and full-object SHA-256 checksum returned |
+| Version-specific retention | Confirmed on the uploaded version; retain until December 28, 2026, 17:50:02 UTC |
+| Negative deletion test | AccessDenied explicitly attributed to Object Lock; CLI exit code 254 |
+| Independent integrity test | Exact version retrieved; all four artifact hashes and sizes matched manifest |
+| Authorized cleanup | Governance bypass removed the test version; both states empty; lab-bucket query returned [] |
+
+The script improves on the course's sample by failing on capture errors or empty files, validating JSON, using Python's SHA-256 implementation, requesting an upload checksum, protecting temporary files, and checking that a VersionId is returned. Cosign signing was deferred to Lab 4.4. The bundle was deliberately deleted after successful testing; the receipt and recorded verification remain, but the historical S3 evidence URI is no longer retrievable.
+
+[Vault and capture documentation](terraform/primitives/evidence-vault/README.md) · [Capture script](scripts/capture-evidence.sh) · [Receipt](evidence/lab-2-5/receipt.json) · [Retention](evidence/lab-2-5/retention.json) · [Deletion test](evidence/lab-2-5/deletion-test.txt) · [Object metadata](evidence/lab-2-5/object-metadata.json) · [Integrity verification](evidence/lab-2-5/integrity-verification.txt) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/6b22dacd02b6c2b655af0087f13ad30c4dd7f93c)
+
 ## Control coverage at a glance
 
 These are lab-specific mappings to NIST SP 800-53 control objectives, not a complete control assessment.
@@ -99,6 +129,8 @@ These are lab-specific mappings to NIST SP 800-53 control objectives, not a comp
 | AU-11 | Audit record retention | Not assessed | Retention baseline on storage; actual audit records not tested |
 | CM-6 | Configuration settings | Tags and primary versioning | Required labels and security configuration baseline |
 
+Lab 2.5 extends the earlier mappings through protection of audit information (AU-9), retention (AU-11), and evidence integrity (SI-7), alongside the vault's SC-28 and AC-3 configuration settings. See the [Lab 2.5 control mapping](terraform/primitives/evidence-vault/README.md#control-mapping) for precise evidence and limitations.
+
 ## Evidence methodology
 
 1. **Define:** express the intended configuration in Terraform and map it to a control objective.
@@ -109,6 +141,8 @@ These are lab-specific mappings to NIST SP 800-53 control objectives, not a comp
 6. **Document:** record expected versus observed behavior, failures, assumptions, and limitations.
 7. **Clean up:** destroy lab infrastructure and check remaining cloud lifecycle state.
 8. **Version:** commit source and evidence to GitHub.
+
+Lab 2.5 adds cryptographic manifest generation, exact-version storage receipts, negative deletion testing, and independent byte-level verification to this workflow. Hash agreement establishes consistency with the stored manifest; it is not by itself a signature or proof of authorship.
 
 A plan describes intention, not a completed deployment. Terraform state and outputs describe Terraform's recorded view. Cloud API verification provides separate configuration observations. None, in isolation, proves ongoing control effectiveness or organizational compliance.
 
@@ -134,4 +168,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 - [Lab 2.3 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/02_03_first_compliant_resource.md)
 - [Lab 2.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/02_04_terraform_modules_for_compliance.md)
 
-The next milestone is Lab 2.5: preserving compliance evidence with controlled object storage and evidence integrity mechanisms.
+- [Lab 2.5 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/02_05_iac_as_compliance_evidence.md)
+
+The next milestone is [Lab 3.3 — Writing Compliance Policies in Rego](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_03_writing_compliance_policies_rego.md).
