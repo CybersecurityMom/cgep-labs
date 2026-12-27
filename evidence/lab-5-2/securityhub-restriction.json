@@ -1,0 +1,9 @@
+{
+  "region": "us-east-2",
+  "operation": "DescribeHub",
+  "observed_error": "AccessDeniedException",
+  "reason": "Explicit deny in a service control policy",
+  "deployment_attempted": false,
+  "live_findings_captured": false,
+  "status": "BLOCKED"
+}
