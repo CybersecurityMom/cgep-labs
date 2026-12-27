@@ -10,3 +10,7 @@ crash.log
 
 # OS noise
 .DS_Store
+
+# Local OSCAL authoring and Python environment
+.trestle-work/
+.venv-oscal/
