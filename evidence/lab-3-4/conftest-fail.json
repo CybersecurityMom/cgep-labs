@@ -1,0 +1,31 @@
+[
+  [
+    {
+      "filename": "/var/folders/9h/4lr4lq5119lf9pn2qjxl1g780000gn/T/tmp.7cGwxmvqpY/plan.json",
+      "namespace": "compliance.sc28_aws",
+      "successes": 0,
+      "failures": [
+        {
+          "msg": "[SC-28] aws_s3_bucket.primary: missing matching server-side encryption configuration. Remediation: add an encryption resource referencing this bucket.",
+          "metadata": {
+            "query": "data.compliance.sc28_aws.deny"
+          }
+        }
+      ]
+    }
+  ],
+  [
+    {
+      "filename": "/var/folders/9h/4lr4lq5119lf9pn2qjxl1g780000gn/T/tmp.7cGwxmvqpY/plan.json",
+      "namespace": "compliance.ac3_aws",
+      "successes": 1
+    }
+  ],
+  [
+    {
+      "filename": "/var/folders/9h/4lr4lq5119lf9pn2qjxl1g780000gn/T/tmp.7cGwxmvqpY/plan.json",
+      "namespace": "compliance.cm6_aws",
+      "successes": 1
+    }
+  ]
+]

@@ -1,0 +1,3 @@
+PASS: pass evidence verified
+PASS: fail evidence verified
+PASS: Both policy gate outcomes verified.
