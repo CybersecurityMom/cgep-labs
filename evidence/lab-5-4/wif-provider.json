@@ -1,0 +1,13 @@
+{
+  "attributeCondition": "assertion.repository == \"CybersecurityMom/cgep-labs\" && assertion.repository_id == \"1502495071\" && assertion.repository_owner_id == \"185515498\" && assertion.workflow_ref.startsWith(\"CybersecurityMom/cgep-labs/.github/workflows/gcp-wif-demo.yml@\") && ((assertion.event_name == \"pull_request\" && assertion.sub == \"repo:CybersecurityMom@185515498/cgep-labs@1502495071:pull_request\") || (assertion.event_name == \"workflow_dispatch\" && assertion.ref == \"refs/heads/main\" && assertion.sub == \"repo:CybersecurityMom@185515498/cgep-labs@1502495071:ref:refs/heads/main\"))",
+  "attributeMapping": {
+    "attribute.owner_id": "assertion.repository_owner_id",
+    "attribute.repository": "assertion.repository",
+    "attribute.repository_id": "assertion.repository_id",
+    "google.subject": "assertion.sub"
+  },
+  "oidc": {
+    "issuerUri": "https://token.actions.githubusercontent.com"
+  },
+  "state": "ACTIVE"
+}
