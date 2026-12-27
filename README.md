@@ -18,7 +18,8 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 | 2.5 | Infrastructure-as-code as compliance evidence — AWS S3 Object Lock | Executed, integrity verified, deletion protection tested, cleaned up | [Lab documentation](terraform/primitives/evidence-vault/README.md) · [Evidence](evidence/lab-2-5/) |
 | 3.3 | Writing compliance policies in Rego — GCP Terraform plans | Complete: 8/8 unit tests, four violations detected, zero after remediation; plan only | [Policy documentation](policies/README.md) · [Evidence](evidence/lab-3-3/) |
 | 3.4 | Integrating policy-as-code with Terraform — AWS | Complete: three checks passed on baseline; intentional encryption defect rejected; plan only | [Policy gate documentation](policies/README.md#lab-34--integrating-policy-as-code-with-terraform) · [Evidence](evidence/lab-3-4/) |
-| 4.3 | Building a GRC evidence pipeline | Next | GitHub Actions and AWS OIDC |
+| 4.3 | Building a GRC evidence pipeline — AWS OIDC and GitHub Actions | Executed: passing PR merged, failing PR blocked and closed; evidence retained | [Pipeline documentation](terraform/primitives/oidc-trust/README.md) · [Evidence](evidence/lab-4-3/) |
+| 4.4 | Evidence management and chain of custody | Next | Cosign keyless signing and protected evidence storage |
 | Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
 
 ## What has been demonstrated
@@ -31,9 +32,10 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 - **Evidence integrity and chain of custody:** automated capture of four workspace artifacts, created a SHA-256 manifest, uploaded a versioned bundle into an Object Lock vault, and independently downloaded and verified the exact version before teardown.
 - **Policy-as-code and remediation testing:** evaluated real Terraform JSON plans against three NIST-mapped Rego policies, recorded eight passing unit tests, detected four intentional violations, and verified zero findings after correcting the same resource addresses in a separate fixture.
 - **Fail-closed plan-time enforcement:** extended the policy library with three AWS rules and a Bash/Conftest gate. Demonstrated that the valid S3 plan exits successfully while an otherwise comparable plan lacking its primary encryption configuration is rejected with exit code 1. Validated the saved gate decisions and preserved the input plans.
+- **Continuous compliance enforcement:** provisioned AWS OIDC federation for GitHub Actions, ran Terraform plans and two automated scanners in CI, retained evidence for both outcomes, and demonstrated a real branch-protection block on a deliberately deficient access-control change. No S3 resources were applied in the pipeline.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
-Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Labs 3.3 and 3.4 generated two eight-resource GCP plans and two AWS plans (11 and 10 proposed creations), respectively, without applying them. They add no deployed resources to these counts.
+Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Labs 3.3 and 3.4 generated two eight-resource GCP plans and two AWS plans (11 and 10 proposed creations), respectively, without applying them. They add no deployed resources to these counts. Lab 4.3 provisioned three additional IAM configuration resources (provider, role and policy attachment), which remain configured for subsequent work. Both test pipeline runs planned 11 additions but did not apply them.
 
 ## Repository structure
 
@@ -41,6 +43,8 @@ Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction
 cgep-labs/
 ├── README.md
 ├── .gitignore
+├── .github/workflows/
+│   └── grc-gate.yml                # Lab 4.3: pull-request evidence pipeline
 ├── terraform/
 │   ├── primitives/
 │   │   ├── compliant-s3/             # Lab 2.3: AWS data + logging buckets
@@ -49,7 +53,8 @@ cgep-labs/
 │   │   ├── compliant-gcs-negative/   # Lab 2.4: rejected production configuration
 │   │   ├── evidence-vault/           # Lab 2.5: protected evidence storage
 │   │   ├── policy-fixture/           # Lab 3.3: intentionally flawed plan-only fixture
-│   │   └── policy-fixture-remediated/ # Lab 3.3: corrected plan-only fixture
+│   │   ├── policy-fixture-remediated/ # Lab 3.3: corrected plan-only fixture
+│   │   └── oidc-trust/               # Lab 4.3: GitHub federated IAM role
 │   └── modules/
 │       └── compliant-gcs-bucket/    # Shared GCS/KMS compliance module
 ├── policies/
@@ -88,15 +93,19 @@ cgep-labs/
     │   ├── remediated-results.json
     │   ├── opa-test-results.json
     │   └── opa-version.txt
-    └── lab-3-4/
-        ├── compliant-plan.json
-        ├── broken-plan.json
-        ├── conftest-pass.json
-        ├── conftest-fail.json
-        ├── conftest-version.txt
-        ├── gate-verification.txt
-        ├── gcp-on-aws.txt
-        └── opa-test-results.json
+    ├── lab-3-4/
+    │   ├── compliant-plan.json
+    │   ├── broken-plan.json
+    │   ├── conftest-pass.json
+    │   ├── conftest-fail.json
+    │   ├── conftest-version.txt
+    │   ├── gate-verification.txt
+    │   ├── gcp-on-aws.txt
+    │   └── opa-test-results.json
+    └── lab-4-3/
+        ├── passing/                 # Five passing-run files
+        ├── rejected/                # Five rejected-run files
+        └── merge-blocked.json       # GitHub merge state and failed check
 ```
 
 A primitive is a standalone Terraform deployment. A module is reusable infrastructure consumed by other configurations. Separating source code from evidence makes it possible to review both the intended configuration and the recorded outcomes.
@@ -159,7 +168,7 @@ This lab implements the next layer of compliance engineering: an automated asses
 
 The original fixture contains one baseline bucket, three intentionally deficient buckets and a public SSH rule alongside planned key and network resources. The remediated fixture retains the same resource addresses and corrects each of the four findings. Both plans, both assessment results and the unit-test evidence are retained, enabling a reproducible before-and-after comparison.
 
-OPA returned empty deny sets for the corrected input under the tested rule logic. This does not establish complete NIST compliance, validate physical deployment, or establish a GitHub CI merge gate. Lab 3.4 adds a local enforcement gate; CI integration is the next milestone. See the policy README for coverage gaps, including unresolved CMEK values, nested module traversal, firewall range handling and label-value validation.
+OPA returned empty deny sets for the corrected input under the tested rule logic. This does not establish complete NIST compliance, validate physical deployment, or establish a GitHub CI merge gate. Lab 3.4 adds a local enforcement gate; Lab 4.3 integrates it into GitHub CI. See the policy README for coverage gaps, including unresolved CMEK values, nested module traversal, firewall range handling and label-value validation.
 
 [Policy documentation](policies/README.md) · [Unit-test results](evidence/lab-3-3/opa-test-results.json) · [Original plan](evidence/lab-3-3/noncompliant-plan.json) · [Original findings](evidence/lab-3-3/noncompliant-results.json) · [Remediated plan](evidence/lab-3-3/remediated-plan.json) · [Remediated findings](evidence/lab-3-3/remediated-results.json) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/9b26b9746dc5e4c5a961bfd844e1f95040e512eb)
 
@@ -178,9 +187,28 @@ The policy library now contains three additional AWS-specific Rego policies. Con
 
 The negative fixture was prepared in a separate temporary directory, removing the primary encryption configuration and the output that depended on it. The original compliant S3 configuration was not modified. Both plans were generated successfully without deployment. The existing eight GCP policy unit tests also passed. The GCP-only checks reported no failures against the AWS plan, illustrating why a passing evaluation without resource coverage is not sufficient evidence.
 
-The saved result files were verified locally and reviewed from GitHub, including the exact SC-28 finding and the absence of additional findings in the broken case. This demonstrates a **local fail-closed gate for the tested S3 plans**, not an actual blocked GitHub merge or an installed CI workflow. The rule set does not establish full NIST compliance or runtime control effectiveness.
+The saved result files were verified locally and reviewed from GitHub, including the exact SC-28 finding and the absence of additional findings in the broken case. This demonstrates a **local fail-closed gate for the tested S3 plans**, not an actual blocked GitHub merge in Lab 3.4. Lab 4.3 subsequently integrates the script into CI and demonstrates an enforced block. The rule set does not establish full NIST compliance or runtime control effectiveness.
 
 [Detailed policy gate documentation](policies/README.md#lab-34--integrating-policy-as-code-with-terraform) · [Gate script](scripts/policy-gate.sh) · [Compliant plan](evidence/lab-3-4/compliant-plan.json) · [Broken plan](evidence/lab-3-4/broken-plan.json) · [Passing results](evidence/lab-3-4/conftest-pass.json) · [Rejected results](evidence/lab-3-4/conftest-fail.json) · [Verification](evidence/lab-3-4/gate-verification.txt) · [Implementation/evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/673c64b41346561b6954481f96b2135614d3a155)
+
+## Lab 4.3 — Building a GRC evidence pipeline
+
+This lab moves plan-time compliance from a local shell into GitHub Actions. Three IAM resources establish repository-scoped OIDC federation; the workflow obtains temporary AWS credentials, initializes and validates the S3 Terraform configuration, generates a saved plan, runs the Lab 3.4 Conftest wrapper, scans Terraform with tfsec, uploads named evidence, and comments on the pull request. The `main` branch requires the `grc-gate` status check, including for the repository administrator.
+
+| Measurement | [Passing PR #1](https://github.com/CybersecurityMom/cgep-labs/pull/1) | [Rejected PR #2](https://github.com/CybersecurityMom/cgep-labs/pull/2) |
+| --- | --- | --- |
+| AWS OIDC and Terraform plan | Success; 11 proposed creations | Success; 11 proposed creations |
+| SC-28 / CM-6 | PASS / PASS | PASS / PASS |
+| AC-3 | PASS | FAIL — primary bucket public access block incomplete |
+| tfsec severity gate | PASS; versioning warning remains in full SARIF | FAIL — HIGH: public ACL block disabled |
+| Result | [Successful run](https://github.com/CybersecurityMom/cgep-labs/actions/runs/52171568186); PR merged | [Failed run](https://github.com/CybersecurityMom/cgep-labs/actions/runs/52172029752); merge state BLOCKED, PR closed without merging |
+| Evidence artifact | Uploaded, 4,445 bytes | Uploaded despite failure, 4,690 bytes |
+
+The negative branch changed only `block_public_acls` for the primary bucket from true to false. The saved Conftest response names AC-3 and the affected bucket; the independent tfsec result flags the same configuration defect. Both plans retained two root-level S3 buckets, and neither plan was applied. GitHub's merge-state snapshot independently records `BLOCKED`. This demonstrates a preventive change-control mechanism for the tested condition, not an assessment of all possible cloud risks.
+
+The scanning exception is deliberately scoped to the course's SSE-S3 design (customer-managed-key check excluded until the KMS lab). A green severity gate does not mean a finding-free scan. OIDC uses the course's broad AWS managed read-only policy, narrowed repository subject conditions, and an explicit external-PR guard; this is not a production least-privilege design or a complete trust-boundary test.
+
+[Pipeline implementation and test documentation](terraform/primitives/oidc-trust/README.md) · [Workflow](.github/workflows/grc-gate.yml) · [Passing evidence](evidence/lab-4-3/passing/) · [Rejected evidence](evidence/lab-4-3/rejected/) · [Blocked merge](evidence/lab-4-3/merge-blocked.json) · [Evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/03316f1f77dcebd1cc18ab3f3fab2b9aced8b221)
 
 ## Control coverage at a glance
 
@@ -199,7 +227,7 @@ These are lab-specific mappings to NIST SP 800-53 control objectives, not a comp
 
 Lab 2.5 extends the earlier mappings through protection of audit information (AU-9), retention (AU-11), and evidence integrity (SI-7), alongside the vault's SC-28 and AC-3 configuration settings. See the [Lab 2.5 control mapping](terraform/primitives/evidence-vault/README.md#control-mapping) for precise evidence and limitations.
 
-Labs 3.3 and 3.4 operationalize selected SC-28, AC-3 and CM-6 requirements as executable plan-time checks for Google Cloud and AWS, respectively. See the [policy library](policies/README.md#policy-catalog) for tested requirements and boundaries.
+Labs 3.3 and 3.4 operationalize selected SC-28, AC-3 and CM-6 requirements as executable plan-time checks for Google Cloud and AWS, respectively. Lab 4.3 extends these checks to pull requests and adds mappings to CM-3 (change control), CA-2/CA-7 (assessment and monitoring), RA-5 (static scanning), and AU-9 (evidence protection objectives). Evidence signing and protected storage are deferred to Lab 4.4. See the [policy library](policies/README.md#policy-catalog) for tested requirements and boundaries.
 
 ## Evidence methodology
 
@@ -214,19 +242,19 @@ Labs 3.3 and 3.4 operationalize selected SC-28, AC-3 and CM-6 requirements as ex
 
 Lab 2.5 adds cryptographic manifest generation, exact-version storage receipts, negative deletion testing, and independent byte-level verification to this workflow. Hash agreement establishes consistency with the stored manifest; it is not by itself a signature or proof of authorship.
 
-Lab 3.3 adds a plan-only assessment and remediation feedback loop: generate a proposed plan, run policy unit tests, evaluate the plan, correct the source, regenerate, and retain both sets of results. It intentionally stops before applying either plan. Lab 3.4 adds an explicit pass/fail enforcement decision, validates basic resource coverage, and archives both accepted and rejected AWS plans with Conftest output. Neither AWS plan was applied.
+Lab 3.3 adds a plan-only assessment and remediation feedback loop: generate a proposed plan, run policy unit tests, evaluate the plan, correct the source, regenerate, and retain both sets of results. It intentionally stops before applying either plan. Lab 3.4 adds an explicit pass/fail enforcement decision, validates basic resource coverage, and archives both accepted and rejected AWS plans with Conftest output. Neither AWS plan was applied. Lab 4.3 runs these checks within GitHub Actions, archives positive and negative run results, and requires a successful status check for merging into the protected branch.
 
 A plan describes intention, not a completed deployment. Terraform state and outputs describe Terraform's recorded view. Cloud API verification provides separate configuration observations. None, in isolation, proves ongoing control effectiveness or organizational compliance.
 
 ## Environment and prerequisites
 
-The labs were executed on an Apple Silicon Mac using zsh, Homebrew, Git, GitHub CLI, Terraform 1.17.3, AWS CLI v2, and Google Cloud CLI. Provider versions used: AWS 5.100.0, random 3.9.1, Google 5.45.2. Lab 3.3 also used OPA 1.23.3 with Rego v1 on darwin/arm64. Lab 3.4 used Conftest 0.71.1 (embedded OPA 1.21.1), the standalone OPA test suite, Bash and Python 3. Lab-specific README files contain the details necessary for reviewing the configurations.
+The labs were executed on an Apple Silicon Mac using zsh, Homebrew, Git, GitHub CLI, Terraform 1.17.3, AWS CLI v2, and Google Cloud CLI. Provider versions used: AWS 5.100.0, random 3.9.1, Google 5.45.2. Lab 3.3 also used OPA 1.23.3 with Rego v1 on darwin/arm64. Lab 3.4 used Conftest 0.71.1 (embedded OPA 1.21.1), the standalone OPA test suite, Bash and Python 3. Lab 4.3 used a GitHub-hosted Ubuntu runner, Terraform 1.17.3, Conftest 0.71.1, tfsec 1.28.14 and commit-pinned actions. Lab-specific README files contain the details necessary for reviewing the configurations.
 
 Reproduction requires authorized lab accounts, appropriate permissions, a verified project/region, and usable temporary credentials. The AWS lab used us-east-2 because of the account's regional restriction rather than the course's default region. The GCP lab used us-central1.
 
 ## Security, cost, and data handling
 
-- The repository is private. Evidence contains cloud infrastructure identifiers and should be reviewed and sanitized before any public sharing.
+- The repository was initially private and was made public during Lab 4.3. A preliminary screen of the then-current tracked files and newly downloaded Lab 4.3 evidence found no common credential patterns; infrastructure identifiers remain visible and full Git-history secret screening and sanitization have not been completed. Do not treat this as a comprehensive security audit. Review future plans, artifacts and logs for sensitive content before publishing.
 - Do not commit access tokens, secret keys, ADC credential files, live Terraform state, binary plans, or private variable files. The course-specific [.gitignore](.gitignore) excludes Terraform working files.
 - JSON evidence is deliberately tracked; it is not automatically safe just because it has a different filename from live Terraform state.
 - Cloud budgets and free-trial credits were part of the lab cost-management approach. A budget alert is not a spending cap. Final billing was not independently verified.
@@ -246,4 +274,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 
 - [Lab 3.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_04_integrating_pac_with_terraform.md)
 
-The next milestone is [Lab 4.3 — Building a GRC Evidence Pipeline](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_03_grc_evidence_pipeline.md).
+- [Lab 4.3 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_03_grc_evidence_pipeline.md)
+
+The next milestone is [Lab 4.4 — Evidence Management & Chain of Custody](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_04_evidence_chain_of_custody.md).

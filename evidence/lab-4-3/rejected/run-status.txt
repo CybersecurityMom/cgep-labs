@@ -1,0 +1,3 @@
+Plan: success
+Conftest: failure
+tfsec: failure

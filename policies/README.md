@@ -185,7 +185,7 @@ The evidence was generated during the lab and committed before README drafting. 
 - Terraform key references can be unknown at plan time. The policy's provisional acceptance avoids incorrectly denying the tested plan solely because the key ID is omitted, but it must not be interpreted as proof of deployed CMEK.
 - A successful unit test checks whether the policy matches the expected decision. It does not guarantee exhaustive coverage.
 - The two-fixture approach preserves the original negative case and the fixed plan without changing historical outputs or deploying insecure test infrastructure.
-- Since the lab never applied either plan, there was no lab infrastructure to tear down. Plan JSON may contain project identifiers and configuration data, so this repository remains private.
+- Since the lab never applied either plan, there was no lab infrastructure to tear down. Plan JSON may contain project identifiers and configuration data. The repository was private during this lab and was made public during Lab 4.3; review evidence before sharing.
 
 ## Limitations and extension opportunities
 
@@ -344,7 +344,7 @@ The submitted source, both plans and policy outcomes were reviewed on GitHub bef
 - SC-28 checks configuration references, not encryption algorithms or actual runtime settings. AC-3 does not assess every authorization path, while CM-6 checks keys rather than values.
 - The negative integration test exercises only SC-28. AC-3 and CM-6 passed both plans; dedicated AWS negative unit fixtures and tests for malformed, unsupported or empty input remain valuable future work. The eight existing unit tests are GCP tests, not AWS unit-test coverage.
 - The wrapper relies on Conftest status and checks its JSON structure and namespace. It does not explicitly elevate warnings to failures, require a particular positive success count, or verify all possible output schemas. The basic guard and the targeted negative test are not a proof of fail-closed behavior for every possible input.
-- No branch-protection rule, GitHub Actions workflow or actual blocked merge has yet been implemented or verified. The local exit code is the interface that a later CI workflow can enforce.
+- No branch-protection rule, GitHub Actions workflow or actual blocked merge was implemented in Lab 3.4. The local exit code is the interface used by Lab 4.3's subsequent CI workflow.
 - Neither plan was applied. No runtime encryption, access or tag behavior was verified by this lab, and no full NIST compliance assertion is made.
 
 ### References
@@ -354,4 +354,12 @@ The submitted source, both plans and policy outcomes were reviewed on GitHub bef
 - [Open Policy Agent documentation](https://www.openpolicyagent.org/docs/)
 - [Implementation and evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/673c64b41346561b6954481f96b2135614d3a155)
 
-Next: [Lab 4.3 — Building a GRC Evidence Pipeline](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_03_grc_evidence_pipeline.md).
+## Lab 4.3 integration — Required CI check
+
+The [GitHub Actions pipeline](../.github/workflows/grc-gate.yml) now invokes the same AWS policy gate and copies its result into the run's evidence directory. The 11-resource baseline plan passed all three AWS namespaces and merged in [PR #1](https://github.com/CybersecurityMom/cgep-labs/pull/1). A separate 11-resource plan changed only the primary bucket's `block_public_acls` to false. Conftest rejected AC-3 while SC-28 and CM-6 passed; tfsec independently raised a high-severity finding. The protected `main` branch reported BLOCKED on [PR #2](https://github.com/CybersecurityMom/cgep-labs/pull/2), which was closed without merging. Both runs uploaded evidence.
+
+This adds a targeted AC-3 integration negative test to Lab 3.4's SC-28 negative test. It does not add AWS-specific Rego unit tests or demonstrate a CM-6 rejection in CI. The full SARIF also retains a nonblocking versioning warning for the logging bucket; the high-severity gate is not a finding-free assertion.
+
+[Pipeline documentation](../terraform/primitives/oidc-trust/README.md) · [Passing results](../evidence/lab-4-3/passing/conftest-results.json) · [Rejected results](../evidence/lab-4-3/rejected/conftest-results.json) · [Merge-blocked evidence](../evidence/lab-4-3/merge-blocked.json).
+
+Next: [Lab 4.4 — Evidence Management & Chain of Custody](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_04_evidence_chain_of_custody.md).
