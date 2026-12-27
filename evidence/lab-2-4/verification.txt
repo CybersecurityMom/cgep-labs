@@ -1,0 +1,20 @@
+Lab 2.4 - Independent Google Cloud Verification
+Sun Dec 27 04:07:39 UTC 2026
+default_kms_key: projects/project-93b76245-8d34-4655-be1/locations/us-central1/keyRings/dev-data-aqs-8afc3546-ring/cryptoKeys/dev-data-aqs-8afc3546-key
+labels:
+  compliance_scope: cge-p-lab
+  environment: dev
+  managed_by: terraform
+  project: cgep-lab
+public_access_prevention: enforced
+retention_policy:
+  effectiveTime: '2026-12-27T04:06:34.548000+00:00'
+  retentionPeriod: '2592000'
+soft_delete_policy:
+  effectiveTime: '2026-12-27T04:06:34.548000+00:00'
+  retentionDurationSeconds: '604800'
+uniform_bucket_level_access: true
+versioning_enabled: true
+nextRotationTime: '2027-03-27T04:06:27.512269Z'
+purpose: ENCRYPT_DECRYPT
+rotationPeriod: 7776000s

@@ -1,0 +1,10 @@
+Lab 2.4 - Cleanup Verification
+Sun Dec 27 04:11:24 UTC 2026
+=== Terraform state ===
+=== Active bucket lookup ===
+ERROR: (gcloud.storage.buckets.describe) gs://cgep-lab-dev-dev-data-aqs-8afc3546 not found: 404.
+=== Soft-deleted lab bucket ===
+gs://cgep-lab-dev-dev-data-aqs-8afc3546/
+=== KMS key version ===
+STATE              DESTROY_TIME
+DESTROY_SCHEDULED  2027-01-26T04:09:48.514300Z
