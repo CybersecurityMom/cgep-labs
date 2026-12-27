@@ -1,0 +1,14 @@
+{
+    "AcceptRanges": "bytes",
+    "LastModified": "2026-12-27T17:50:03+00:00",
+    "ContentLength": 4405,
+    "ETag": "\"64aeac69214f4ef4ee7142812cdeb094\"",
+    "ChecksumSHA256": "B9KndixbaJe1p2ObNFeyF7p4sp3cgWEDAzw1Wh/pEq4=",
+    "ChecksumType": "FULL_OBJECT",
+    "VersionId": "XWkn8I60EIPfy3vlfO7VkZJBJ8mVC.gp",
+    "ContentType": "binary/octet-stream",
+    "ServerSideEncryption": "AES256",
+    "Metadata": {},
+    "ObjectLockMode": "GOVERNANCE",
+    "ObjectLockRetainUntilDate": "2026-12-28T17:50:02.167000+00:00"
+}

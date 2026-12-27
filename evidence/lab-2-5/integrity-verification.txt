@@ -1,0 +1,5 @@
+PASS: commit.txt
+PASS: plan.json
+PASS: state.json
+PASS: version.txt
+PASS: All four evidence files verified.
