@@ -1,4 +1,11 @@
-# Lab 3.3 — Writing Compliance Policies in Rego
+# Compliance Policy Library | Labs 3.3 and 3.4
+
+**Platforms:** Google Cloud and AWS · **Approach:** Rego, automated tests, Conftest plan-time enforcement · **Status:** Both lab implementations and evidence committed, December 27, 2026.
+
+- [Lab 3.3 — GCP policy development](#lab-33--writing-compliance-policies-in-rego)
+- [Lab 3.4 — AWS policies and automated gate](#lab-34--integrating-policy-as-code-with-terraform)
+
+## Lab 3.3 — Writing Compliance Policies in Rego
 
 **Platform:** Google Cloud · **Approach:** Policy as Code (PaC), automated unit testing, plan-only integration testing · **Status:** Executed and evidence committed, December 27, 2026.
 
@@ -61,7 +68,7 @@ The OPA rules consume the plan's `planned_values.root_module.resources` and, for
 | AC-3 — Access enforcement | [ac3_no_public.rego](ac3_no_public.rego) · `compliance.ac3` | Critical | Require uniform bucket access and enforced public access prevention; deny exact management ports 22/3389 for listed public IPv4 source values; restrict access and narrow firewall sources |
 | CM-6 — Configuration settings | [cm6_required_tags.rego](cm6_required_tags.rego) · `compliance.cm6` | Medium | Require project, environment, managed_by and compliance_scope labels on supported resources; add missing label keys |
 
-The severity values follow the course policy metadata, not a formal risk-rating assessment for a real organization.
+The severity values follow the course policy metadata, not a formal risk-rating assessment for a real organization. See the [AWS catalog](#aws-policy-catalog) for the three additional Lab 3.4 policies.
 
 ### How the policies decide
 
@@ -157,7 +164,7 @@ opa eval -d policies \
 
 These checks need neither a live cloud deployment nor a new Terraform plan. To reproduce the plans themselves, use an authorized GCP project and working ADC, initialize the relevant fixture, and run `terraform plan -out=tfplan -var="gcp_project=YOUR_PROJECT_ID"` followed by `terraform show -json tfplan`. Keep fresh results separate from the historical evidence. **Never apply either fixture.**
 
-An OPA evaluation command returning exit status zero does not by itself mean the deny sets are empty. Lab 3.4 will introduce an enforcement gate using those policy decisions.
+An OPA evaluation command returning exit status zero does not by itself mean the deny sets are empty. Lab 3.4 introduces a local Conftest enforcement gate using the AWS policy variants documented below.
 
 ## Evidence inventory
 
@@ -197,4 +204,154 @@ The evidence was generated during the lab and committed before README drafting. 
 - [Repository overview](../README.md)
 - [Implementation and evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/9b26b9746dc5e4c5a961bfd844e1f95040e512eb)
 
-Next: Lab 3.4 adds AWS variants and integrates policy checks with a fail-closed Terraform workflow.
+---
+
+## Lab 3.4 — Integrating Policy-as-Code with Terraform
+
+**Platform:** AWS S3 · **Approach:** Terraform plan assessment, Conftest and automated negative testing · **Status:** Executed and evidence committed, December 27, 2026.
+
+### Objective
+
+Turn advisory policy evaluation into a decision that a deployment workflow can act on. A policy gate must reject a demonstrably deficient plan rather than merely print a finding. This builds on the deploy-and-verify experience of Lab 2.3 and the Rego testing of Lab 3.3.
+
+The AWS policies cover selected requirements mapped to SC-28, AC-3 and CM-6. All six Rego files (three GCP and three AWS) coexist in the policy library with separate namespaces. The wrapper calls the AWS namespaces explicitly so a GCP-only evaluation cannot be confused with meaningful AWS coverage.
+
+### Results at a glance
+
+| Metric | Verified from submitted artifacts and terminal results |
+| --- | --- |
+| AWS policy files added | 3 |
+| Existing GCP unit tests rerun | 8/8 passed |
+| Positive plan | 11 proposed creations, two S3 buckets, no policy failures |
+| Negative plan | 10 proposed creations, two S3 buckets, one SC-28 failure |
+| Gate exit status | Baseline: 0; broken: 1 |
+| Evidence artifacts | 8 |
+| Cloud resources deployed | None (plan only) |
+| GitHub merge/CI enforcement | Not implemented or tested in this lab |
+
+### Test environment
+
+| Component | Recorded setting |
+| --- | --- |
+| Terraform | 1.17.3 |
+| Conftest | 0.71.1 |
+| OPA embedded in Conftest | 1.21.1 |
+| Rego syntax | v1 |
+| Local environment | Apple Silicon Mac, zsh, Bash, Python 3 |
+| AWS region | us-east-2 |
+| Source | [Lab 2.3 compliant S3 primitive](../terraform/primitives/compliant-s3/) |
+
+The version file records the Conftest-embedded OPA engine; it is distinct from the standalone OPA installation used for prior unit tests.
+
+### AWS policy catalog
+
+| Control | File / namespace | Severity | Enforcement and remediation |
+| --- | --- | --- | --- |
+| SC-28 — Protection of information at rest | [sc28_encryption_aws.rego](sc28_encryption_aws.rego) · `compliance.sc28_aws` | High | Each root-level S3 bucket must have a server-side encryption configuration referring to that bucket; restore the matching encryption resource if absent |
+| AC-3 — Access enforcement | [ac3_no_public_aws.rego](ac3_no_public_aws.rego) · `compliance.ac3_aws` | Critical | Each root-level S3 bucket must have a matching public access block and all four planned public-access restriction flags must be true |
+| CM-6 — Configuration settings | [cm6_required_tags_aws.rego](cm6_required_tags_aws.rego) · `compliance.cm6_aws` | Medium | Supported planned AWS resources must have Project, Environment, ManagedBy and ComplianceScope tag keys, directly or through provider defaults |
+
+**SC-28:** Uses the Terraform configuration resource graph and references, rather than comparing unknown bucket IDs at plan time. A corresponding encryption resource must refer to the intended bucket. The rule checks the explicit configuration's presence and connection; it does not validate the selected algorithm, key, completion of deployment or encryption on stored objects.
+
+**AC-3:** Finds a matching public-access-block resource through the configuration references, then looks up its planned values. Requires `block_public_acls`, `block_public_policy`, `ignore_public_acls` and `restrict_public_buckets` to be true. This is a planned bucket configuration check, not a comprehensive test of IAM, policies or actual access.
+
+**CM-6:** Reads `tags_all` where available and otherwise `tags`; computes missing required keys. Resource types defined by the policy include S3 buckets, DynamoDB tables, Lambda functions, KMS keys and CloudTrail. The tested plan contains only S3 buckets among these types; the other branches have not been separately exercised. Tag values are not validated.
+
+### Why platform-specific coverage matters
+
+Before introducing the AWS policies, Conftest evaluated the three existing GCP namespaces against the AWS plan. Each reported passing tests and zero failures. Yet the plan contained zero Google Cloud resources. The passing test counts therefore did **not** demonstrate that AWS encryption, access restrictions or metadata were enforced.
+
+The [original transcript](../evidence/lab-3-4/gcp-on-aws.txt) preserves this coverage gap. The wrapper now explicitly checks matching, nonempty root-level S3 resource sets and runs each AWS namespace, reducing the risk of a vacuous pass within this lab's defined scope.
+
+### Gate architecture
+
+```mermaid
+flowchart TD
+  A[Saved Terraform plan] --> B[Fresh JSON export]
+  B --> C{Supported root S3 coverage?}
+  C -->|No| F[Reject]
+  C -->|Yes| D[Conftest: three AWS namespaces]
+  D --> E[Validate and retain JSON decisions]
+  E --> G{All checks succeed?}
+  G -->|Yes| H[Exit 0: accept]
+  G -->|No| F
+```
+
+The [gate script](../scripts/policy-gate.sh) uses Bash strict mode, checks for a saved `tfplan`, creates a temporary working directory, and regenerates the JSON rather than trusting a previously exported file. Its Python preflight rejects errored plans, nested module structures, empty S3 coverage, and differing configured/planned bucket address sets. It runs all three namespaces, records their output, rejects nonzero Conftest status, verifies each result is a nonempty JSON list with the expected namespace, and saves the combined output to `evidence/lab-3-4/conftest-results.json`. The caller preserves separate positive and negative results.
+
+Missing plan or unknown argument returns 2; a recorded Conftest rejection returns 1. Other script/tool/parser failures also stop the gate with nonzero status. A caller must honor this status to prevent apply or merge. This is a local script, not a GitHub required status check.
+
+### Positive and negative test design
+
+The baseline was the original Lab 2.3 Terraform primitive. A temporary copy was modified to remove `aws_s3_bucket_server_side_encryption_configuration.primary` and its dependent encryption output, leaving the main source unchanged. The two plans retained the same bucket addresses and public-access-block settings and required tag keys. The baseline plan proposed 11 creations; the negative plan proposed 10. Neither plan was applied.
+
+| Test ID | Scenario | Expected | Observed |
+| --- | --- | --- | --- |
+| GATE-01 | Run three GCP namespaces on an AWS plan | No applicable GCP resources, no meaningful AWS coverage | Zero failures; coverage gap demonstrated |
+| GATE-02 | Baseline AWS plan | Three namespaces pass, exit 0 | PASS |
+| GATE-03 | Remove only primary encryption configuration (and dependent output) | SC-28 rejects; AC-3 and CM-6 pass; exit 1 | PASS — expected rejection |
+| GATE-04 | Re-read saved positive and negative JSON evidence | Expected namespace set, exactly one targeted negative finding, no exceptions | PASS |
+| GATE-05 | Rerun existing Rego unit suite | 8 passing GCP tests | PASS |
+
+The broken plan findings specifically identify `aws_s3_bucket.primary` and the remediation to add a matching server-side encryption configuration. The logging bucket's encryption configuration remains present. The saved negative result contains one SC-28 failure and one success in each of the other two namespaces. The saved positive result contains one success per namespace, not a count of individually tested buckets.
+
+### Reproduce from committed evidence — no cloud deployment
+
+From the repo root, with OPA and Conftest installed:
+
+```bash
+opa test -v policies/
+conftest --version
+
+for ns in compliance.sc28_aws compliance.ac3_aws compliance.cm6_aws; do
+  conftest test --policy policies --namespace "$ns" evidence/lab-3-4/compliant-plan.json
+done
+
+conftest test --policy policies --namespace compliance.sc28_aws evidence/lab-3-4/broken-plan.json
+```
+
+The final command is expected to fail. These read-only evaluations use the archived JSON rather than creating cloud resources.
+
+To exercise the full wrapper, generate a fresh plan in an authorized lab workspace with working temporary AWS credentials. Use a separate output directory or preserve historical evidence before running, because the script writes to the Lab 3.4 evidence directory. Run from the repository root:
+
+```bash
+terraform -chdir=terraform/primitives/compliant-s3 init
+terraform -chdir=terraform/primitives/compliant-s3 plan -out=tfplan \
+  -var="project_name=cgep-lab" -var="environment=dev"
+bash scripts/policy-gate.sh --workspace terraform/primitives/compliant-s3
+```
+
+The AWS provider in this lab uses us-east-2 due to account restrictions. The locally used AWS browser-login credentials may need to be exported for the provider to recognize them. Never commit credential exports, binary plans or private state. Do not apply either plan for this lab.
+
+### Evidence inventory
+
+| Artifact | Purpose |
+| --- | --- |
+| [compliant-plan.json](../evidence/lab-3-4/compliant-plan.json) | Accepted source plan with 11 planned creations |
+| [broken-plan.json](../evidence/lab-3-4/broken-plan.json) | Negative fixture plan with 10 planned creations |
+| [conftest-pass.json](../evidence/lab-3-4/conftest-pass.json) | Three successful namespace decisions |
+| [conftest-fail.json](../evidence/lab-3-4/conftest-fail.json) | Targeted SC-28 failure and two successful decisions |
+| [gate-verification.txt](../evidence/lab-3-4/gate-verification.txt) | Saved local evidence validation |
+| [gcp-on-aws.txt](../evidence/lab-3-4/gcp-on-aws.txt) | Cross-platform coverage demonstration |
+| [conftest-version.txt](../evidence/lab-3-4/conftest-version.txt) | Conftest and embedded OPA versions |
+| [opa-test-results.json](../evidence/lab-3-4/opa-test-results.json) | Existing eight Rego unit-test outcomes |
+
+The submitted source, both plans and policy outcomes were reviewed on GitHub before this documentation update. The local tool runs were not independently repeated remotely. The historical result paths identify where the tests ran; they are not required to rerun Conftest on the archived JSON.
+
+### Limitations and next engineering steps
+
+- The gate's coverage guard deliberately rejects nested modules and requires matching root-level S3 bucket addresses. It is not a general evaluator for arbitrary Terraform projects or resource instances.
+- SC-28 checks configuration references, not encryption algorithms or actual runtime settings. AC-3 does not assess every authorization path, while CM-6 checks keys rather than values.
+- The negative integration test exercises only SC-28. AC-3 and CM-6 passed both plans; dedicated AWS negative unit fixtures and tests for malformed, unsupported or empty input remain valuable future work. The eight existing unit tests are GCP tests, not AWS unit-test coverage.
+- The wrapper relies on Conftest status and checks its JSON structure and namespace. It does not explicitly elevate warnings to failures, require a particular positive success count, or verify all possible output schemas. The basic guard and the targeted negative test are not a proof of fail-closed behavior for every possible input.
+- No branch-protection rule, GitHub Actions workflow or actual blocked merge has yet been implemented or verified. The local exit code is the interface that a later CI workflow can enforce.
+- Neither plan was applied. No runtime encryption, access or tag behavior was verified by this lab, and no full NIST compliance assertion is made.
+
+### References
+
+- [Official GRC Engineering Club Lab 3.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/03_04_integrating_pac_with_terraform.md)
+- [Conftest documentation](https://www.conftest.dev/)
+- [Open Policy Agent documentation](https://www.openpolicyagent.org/docs/)
+- [Implementation and evidence commit](https://github.com/CybersecurityMom/cgep-labs/commit/673c64b41346561b6954481f96b2135614d3a155)
+
+Next: [Lab 4.3 — Building a GRC Evidence Pipeline](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/04_03_grc_evidence_pipeline.md).
