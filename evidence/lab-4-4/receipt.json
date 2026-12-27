@@ -1,0 +1,12 @@
+{
+  "run_id": "52174543876",
+  "run_attempt": "1",
+  "vault": "cgep-lab-grc-evidence-vault-3b354317",
+  "bundle_key": "runs/52174543876/attempt-1/evidence-52174543876-1-36fb5139c9fddd768faf1c800de61313a1367029.tar.gz",
+  "version_id": "tzJF6wJmD4bQktppzJVMGpOWuLlwHZmr",
+  "sha256": "5b042c2cc8cdd94cb5aeefce52c8251aab2ef41e2808494f9294ce077e0bcde3",
+  "hash_version_id": "5kgCR7_Ih_ATH21_gU77bH9XeBliBA05",
+  "signature_version_id": "4nXr2QwMvnEmrzogFoDD.5JF956L2MgM",
+  "commit": "36fb5139c9fddd768faf1c800de61313a1367029",
+  "workflow_ref": "CybersecurityMom/cgep-labs/.github/workflows/grc-gate.yml@refs/pull/4/merge"
+}

@@ -1,0 +1,2 @@
+FAIL: SHA-256 mismatch
+PASS: Tampered evidence rejected.
