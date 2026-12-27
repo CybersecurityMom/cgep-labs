@@ -1,0 +1,5 @@
+{
+    "MultiRegion": true,
+    "GlobalEvents": true,
+    "LogFileValidation": true
+}

@@ -1,0 +1,5 @@
+=== Remaining Terraform resources ===
+=== Remaining lab CloudTrail trails ===
+0
+=== Remaining lab CloudTrail buckets ===
+0
