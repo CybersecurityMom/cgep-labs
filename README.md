@@ -22,7 +22,8 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 | 4.4 | Evidence management and chain of custody | Executed: signed upload succeeded, exact versions verified, local tamper rejected | [Writeup](WRITEUP.md#lab-44--evidence-management-and-chain-of-custody) · [Evidence](evidence/lab-4-4/) |
 | 5.2 | AWS security services baseline | Partially completed: CloudTrail deployed, verified and destroyed; Security Hub blocked by SCP | [Lab documentation](terraform/baselines/aws/README.md) · [Evidence](evidence/lab-5-2/) |
 | 5.4 | GCP security services baseline | Partially completed: keyless GitHub federation and three audit configurations verified; Organization Policy permissions unavailable; cleanup verified | [Lab documentation](terraform/baselines/gcp/README.md) · [Evidence](evidence/lab-5-4/) |
-| Later labs and capstone | Policy-as-code, automated evidence pipelines, cloud baselines, OSCAL | Planned | Not yet implemented |
+| 6.1 | OSCAL — machine-readable controls and evidence | Executed: validated component and profile, resolved catalog, verified signed evidence chain | [OSCAL documentation](oscal/README.md) · [Evidence](evidence/lab-6-1/) |
+| Chapter 7 | Capstone | Next | Not yet implemented |
 
 ## What has been demonstrated
 
@@ -38,6 +39,7 @@ Status as of December 27, 2026 (US Eastern time). These are self-reported lab mi
 - **Signed chain of custody:** signed the CI evidence bundle using GitHub OIDC and Cosign, persisted four versioned objects in a governed S3 vault, verified the exact workflow identity and signed execution metadata, and independently rejected a locally altered bundle.
 - **Cloud-native audit baseline:** deployed and verified management-event logging across regions, log-file validation configuration and an encrypted, non-public log destination. Detected and respected an account-level service-control-policy restriction instead of representing unavailable Security Hub findings as evidence.
 - **Cross-cloud workload identity:** verified live GitHub OIDC federation to Google Cloud with zero user-managed service account keys, a repository-scoped trust condition, and successful read-only API access. Resolved an immutable subject mismatch without loosening trust; independently verified nine audit-log configuration combinations across three GCP services.
+- **Machine-readable control documentation:** authored and validated an OSCAL component and NIST control profile, resolved the catalog, and verified the exact signed evidence bundle referenced by the control narratives. This connects compliance documentation to independently verifiable engineering artifacts.
 - **Operational accountability:** investigated authentication failures, accommodated account region restrictions, reviewed cloud resource lifecycle behavior, and verified teardown rather than relying solely on Terraform's success message.
 
 Across Labs 2.3–2.5, Terraform reported **33 resource creation and destruction events of each type** (11 in Lab 2.3, four in Lab 2.4, and 18 in Lab 2.5, including 11 recreated Lab 2.3 resources and seven evidence-vault resources). These counts include configuration objects and random identifiers, not distinct cloud services. GCP deletion has asynchronous lifecycle states described below. Both AWS workspaces were verified empty at the end of Lab 2.5. Labs 3.3 and 3.4 generated two eight-resource GCP plans and two AWS plans (11 and 10 proposed creations), respectively, without applying them. They add no deployed resources to these counts. Lab 4.3 provisioned three additional IAM configuration resources (provider, role and policy attachment), which remain configured for subsequent work. Both Lab 4.3 test pipeline runs planned 11 additions but did not apply them. Lab 4.4 recreated seven evidence-vault resources and retained the live vault and IAM role for subsequent labs; its successful PR pipeline also produced a plan without applying the source infrastructure.
@@ -80,7 +82,14 @@ cgep-labs/
 │   ├── capture-evidence.sh          # Lab 2.5: bundle, hash, upload, receipt
 │   ├── policy-gate.sh               # Lab 3.4: Conftest plan-time gate
 │   ├── sign-evidence.sh             # Lab 4.4: keyless sign and upload
-│   └── verify-evidence.sh           # Lab 4.4: version-specific verification
+│   ├── verify-evidence.sh           # Lab 4.4: version-specific verification
+│   ├── build-oscal.py               # Lab 6.1: generate OSCAL from actual receipt
+│   └── check-oscal-links.py         # Lab 6.1: resolved controls and link cross-check
+├── oscal/
+│   ├── README.md
+│   ├── components/compliant-s3.json
+│   ├── profiles/cge-p-minimum.json
+│   └── catalogs/cge-p-minimum-resolved.json
 └── evidence/
     ├── lab-2-3/
     │   ├── plan.json
@@ -132,13 +141,19 @@ cgep-labs/
     │   ├── securityhub-restriction.json
     │   ├── plan-summary.json
     │   └── cleanup.txt
-    └── lab-5-4/
-        ├── iam-policy.json
-        ├── wif-provider.json
-        ├── wif-demo.json
-        ├── user-managed-key-count.txt
-        ├── org-policy-permissions.json
-        └── cleanup.txt
+    ├── lab-5-4/
+    │   ├── iam-policy.json
+    │   ├── wif-provider.json
+    │   ├── wif-demo.json
+    │   ├── user-managed-key-count.txt
+    │   ├── org-policy-permissions.json
+    │   └── cleanup.txt
+    └── lab-6-1/
+        ├── receipt.json
+        ├── receipt-version.txt
+        ├── trestle-validate.txt
+        ├── chain-verification.txt
+        └── resolution.json
 ```
 
 A primitive is a standalone Terraform deployment. A module is reusable infrastructure consumed by other configurations. Separating source code from evidence makes it possible to review both the intended configuration and the recorded outcomes.
@@ -295,6 +310,20 @@ The audit configuration evidence does not establish delivery of individual log r
 
 [Baseline documentation](terraform/baselines/gcp/README.md) · [Evidence](evidence/lab-5-4/) · [Federation proof](evidence/lab-5-4/wif-demo.json) · [Permission exception](evidence/lab-5-4/org-policy-permissions.json) · [Cleanup](evidence/lab-5-4/cleanup.txt)
 
+## Lab 6.1 — OSCAL: machine-readable control documentation
+
+Using Compliance Trestle 5.2.2, the S3 Terraform primitive is described in an OSCAL component definition with four NIST SP 800-53 Rev. 5 control implementation narratives: SC-28, AC-3, AU-3 and CM-6. A profile selects these controls from a pinned NIST catalog. Each narrative links to exact versioned S3 evidence and its receipt from the successful GRC Actions run 52180581837.
+
+| Check | Observed outcome |
+| --- | --- |
+| Component definition and profile | Both passed Trestle validation |
+| Profile resolution | Resolved catalog generated |
+| Version-specific evidence | Actual key and VersionId included in the evidence link; receipt identifies signature, hash and bundle versions |
+| Independent chain verification | SHA-256, Cosign workflow identity, signed metadata and active governance retention verified; CHAIN INTACT |
+| Scope | Partial control implementation narratives, not full control effectiveness or organizational certification |
+
+No additional infrastructure was deployed; the existing evidence vault was read. The verified result is time-bound and may not reproduce after evidence retention expires or the vault is removed. [OSCAL documentation](oscal/README.md) · [Component definition](oscal/components/compliant-s3.json) · [Profile](oscal/profiles/cge-p-minimum.json) · [Evidence](evidence/lab-6-1/).
+
 ## Control coverage at a glance
 
 These are lab-specific mappings to NIST SP 800-53 control objectives, not a complete control assessment.
@@ -368,4 +397,6 @@ These are guided educational implementations from the GRC Engineering Club's CGE
 
 - [Lab 5.4 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/05_04_gcp_security_services.md)
 
-The next milestone is Chapter 6 (OSCAL), followed by the capstone. The Lab 5.2 Security Hub and Lab 5.4 Organization Policy requirements remain deferred pending authorized access or an instructor-approved alternative.
+- [Lab 6.1 guide](https://github.com/GRCEngClub/cgep-labs/blob/main/guides/06_01_introduction_to_oscal.md)
+
+The next milestone is Chapter 7, the capstone. The Lab 5.2 Security Hub and Lab 5.4 Organization Policy requirements remain deferred pending authorized access or an instructor-approved alternative.
