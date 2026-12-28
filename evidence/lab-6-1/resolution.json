@@ -1,0 +1,13 @@
+{
+  "profile_source": "https://raw.githubusercontent.com/usnistgov/oscal-content/f0de6d8d8c059d374f15e0ae07508d82e370fc1d/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+  "resolved_catalog_oscal_version": "1.2.1",
+  "resolved_control_ids": [
+    "ac-3",
+    "au-3",
+    "cm-6",
+    "sc-28"
+  ],
+  "resolved_catalog_sha256": "b34a690e50412d88c1affb5b819a0f18c103b26aa458590a53002e196cb8da22",
+  "linked_run_id": "52180581837",
+  "result": "PASS"
+}

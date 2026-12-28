@@ -1,0 +1,227 @@
+{
+  "component-definition": {
+    "uuid": "246104ab-6173-4c16-a72d-86fbc508dea2",
+    "metadata": {
+      "title": "CGE-P compliant-s3 Terraform primitive v1",
+      "last-modified": "2026-12-27T22:29:47.231583+00:00",
+      "version": "1.0.0",
+      "oscal-version": "1.2.1",
+      "roles": [
+        {
+          "id": "provider",
+          "title": "Component provider"
+        }
+      ],
+      "parties": [
+        {
+          "uuid": "3f6bf392-3912-484e-99a5-7877bbd1a084",
+          "type": "person",
+          "name": "Aqueelah Emanuel"
+        }
+      ]
+    },
+    "components": [
+      {
+        "uuid": "e093e421-87bf-4507-ac87-fafa87060704",
+        "type": "software",
+        "title": "compliant-s3",
+        "description": "Terraform pattern for a primary AWS S3 bucket and dedicated access-log bucket with encryption, public access prevention, versioning, logging and compliance metadata.",
+        "purpose": "Demonstrate repeatable security configuration and traceable plan-time evidence in a controlled educational lab.",
+        "responsible-roles": [
+          {
+            "role-id": "provider",
+            "party-uuids": [
+              "3f6bf392-3912-484e-99a5-7877bbd1a084"
+            ]
+          }
+        ],
+        "control-implementations": [
+          {
+            "uuid": "e284f57a-e34c-4d5a-b8fc-62816d077cbd",
+            "source": "https://raw.githubusercontent.com/usnistgov/oscal-content/f0de6d8d8c059d374f15e0ae07508d82e370fc1d/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+            "description": "Selected portions of NIST SP 800-53 Rev. 5 controls supported by the Terraform primitive. These are implementation narratives with evidence links, not claims of full control satisfaction.",
+            "implemented-requirements": [
+              {
+                "uuid": "f69bf287-29ee-4a33-9c03-425549a6e344",
+                "control-id": "sc-28",
+                "description": "Explicit default AES256 server-side encryption is configured for the primary and log buckets. This covers the at-rest encryption mechanism for this S3 pattern; it is not a claim that every object or enterprise key-management requirement was assessed.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_server_side_encryption_configuration.primary"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_server_side_encryption_configuration.log"
+                  },
+                  {
+                    "name": "evidence-object-version",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm"
+                  },
+                  {
+                    "name": "evidence-sha256",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "1cdd65e695e095499c192ad005bc7028601b6652a1d9baa92d8aedf0ebfe6ee2"
+                  }
+                ],
+                "links": [
+                  {
+                    "rel": "evidence",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/evidence-52180581837-1-761f49ae289ae5ee2e9808792ee32428468b184d.tar.gz?versionId=ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm",
+                    "text": "Version-specific signed CI bundle containing the Terraform plan and gate results."
+                  },
+                  {
+                    "rel": "evidence-receipt",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/receipt.json?versionId=x1NEhdQHn8vWtj8__cbJEAZLVAMUw7_1",
+                    "text": "Version-specific receipt identifying the bundle, hash and signature objects."
+                  }
+                ]
+              },
+              {
+                "uuid": "e1d00070-ad89-43f7-823b-1d987cd12d50",
+                "control-id": "ac-3",
+                "description": "All four public-access-block settings are explicitly true on both buckets. This implements the public-access restriction portion of access enforcement; it does not establish all IAM authorizations.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_public_access_block.primary"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_public_access_block.log"
+                  },
+                  {
+                    "name": "evidence-object-version",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm"
+                  },
+                  {
+                    "name": "evidence-sha256",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "1cdd65e695e095499c192ad005bc7028601b6652a1d9baa92d8aedf0ebfe6ee2"
+                  }
+                ],
+                "links": [
+                  {
+                    "rel": "evidence",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/evidence-52180581837-1-761f49ae289ae5ee2e9808792ee32428468b184d.tar.gz?versionId=ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm",
+                    "text": "Version-specific signed CI bundle containing the Terraform plan and gate results."
+                  },
+                  {
+                    "rel": "evidence-receipt",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/receipt.json?versionId=x1NEhdQHn8vWtj8__cbJEAZLVAMUw7_1",
+                    "text": "Version-specific receipt identifying the bundle, hash and signature objects."
+                  }
+                ]
+              },
+              {
+                "uuid": "6e0cd984-8709-4a05-b109-4876eef5565b",
+                "control-id": "au-3",
+                "description": "Server access logging is configured on the primary bucket to a dedicated log bucket under access-logs/. This supports audit-record collection; the configuration alone does not verify delivery, completeness or all required audit-record fields.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_logging.primary"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket.log"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_acl.log"
+                  },
+                  {
+                    "name": "evidence-object-version",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm"
+                  },
+                  {
+                    "name": "evidence-sha256",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "1cdd65e695e095499c192ad005bc7028601b6652a1d9baa92d8aedf0ebfe6ee2"
+                  }
+                ],
+                "links": [
+                  {
+                    "rel": "evidence",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/evidence-52180581837-1-761f49ae289ae5ee2e9808792ee32428468b184d.tar.gz?versionId=ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm",
+                    "text": "Version-specific signed CI bundle containing the Terraform plan and gate results."
+                  },
+                  {
+                    "rel": "evidence-receipt",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/receipt.json?versionId=x1NEhdQHn8vWtj8__cbJEAZLVAMUw7_1",
+                    "text": "Version-specific receipt identifying the bundle, hash and signature objects."
+                  }
+                ]
+              },
+              {
+                "uuid": "5ac6bb9c-0900-4a7a-a74b-c639afca67bd",
+                "control-id": "cm-6",
+                "description": "AWS provider default tags encode the lab's configuration metadata; object versioning is explicitly enabled on the primary bucket. These support the selected configuration-setting objectives, not an organization-wide configuration-management assessment.",
+                "props": [
+                  {
+                    "name": "implementation-status",
+                    "value": "partial"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "provider.aws.default_tags"
+                  },
+                  {
+                    "name": "terraform-resource",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "aws_s3_bucket_versioning.primary"
+                  },
+                  {
+                    "name": "evidence-object-version",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm"
+                  },
+                  {
+                    "name": "evidence-sha256",
+                    "ns": "https://github.com/CybersecurityMom/cgep-labs",
+                    "value": "1cdd65e695e095499c192ad005bc7028601b6652a1d9baa92d8aedf0ebfe6ee2"
+                  }
+                ],
+                "links": [
+                  {
+                    "rel": "evidence",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/evidence-52180581837-1-761f49ae289ae5ee2e9808792ee32428468b184d.tar.gz?versionId=ypWELu45BKE7SeaTH8WhlLwNEpJwhCMm",
+                    "text": "Version-specific signed CI bundle containing the Terraform plan and gate results."
+                  },
+                  {
+                    "rel": "evidence-receipt",
+                    "href": "s3://cgep-lab-grc-evidence-vault-3b354317/runs/52180581837/attempt-1/receipt.json?versionId=x1NEhdQHn8vWtj8__cbJEAZLVAMUw7_1",
+                    "text": "Version-specific receipt identifying the bundle, hash and signature objects."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
